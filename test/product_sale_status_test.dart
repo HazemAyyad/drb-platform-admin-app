@@ -126,7 +126,8 @@ void main() {
       designSize: const Size(390, 844),
       builder: (_, __) => const GetMaterialApp(
         home: Scaffold(
-            body: SingleChildScrollView(child: SaleBlockedProductsTab())),
+            body: SingleChildScrollView(
+                child: SaleBlockedProductsTab(refreshVersion: 0))),
       ),
     ));
     await tester.pumpAndSettle();
