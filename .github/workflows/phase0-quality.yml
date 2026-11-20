@@ -1,4 +1,4 @@
-name: Phase 0 Flutter quality
+name: Retail platform admin quality
 on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
@@ -21,3 +21,17 @@ jobs:
       - name: Existing Flutter tests
         shell: pwsh
         run: flutter test --no-pub --reporter expanded --concurrency=2
+  platform-session:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.7'
+          channel: stable
+          cache: true
+      - run: flutter pub get --enforce-lockfile
+      - name: Scoped session and workspace isolation
+        run: flutter test --no-pub test/platform --reporter expanded --concurrency=1
+      - name: Analyze platform implementation
+        run: flutter analyze --no-pub --no-fatal-infos lib/platform lib/main.dart test/platform

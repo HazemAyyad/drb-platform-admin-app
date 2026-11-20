@@ -7,6 +7,7 @@ import '../../features/auth/data/models/user_model.dart';
 import 'employee_wifi_presence_service.dart';
 import 'initial_bindings.dart';
 import 'admin_section_permissions.dart';
+import '../../platform/tenant_scope.dart';
 
 class UserData {
   static String userToken = '';
@@ -24,6 +25,11 @@ class UserData {
 
   /// حفظ الـ token (secure + نسخة احتياطية لضمان البقاء بعد إغلاق التطبيق)
   static Future<void> saveToken(String token) async {
+    if (PlatformRuntime.installed) {
+      if (token != PlatformRuntime.lease?.token) throw StateError('store_token_mismatch');
+      userToken = token;
+      return;
+    }
     UserData.userToken = token;
     if (kIsWeb) {
       await FinalClasses.getStorage.write('token', token);
@@ -36,6 +42,7 @@ class UserData {
 
   /// استرجاع الـ token
   static Future<String> getUserToken() async {
+    if (PlatformRuntime.installed) return PlatformRuntime.valid(PlatformRuntime.lease) ? PlatformRuntime.lease!.token : '';
     if (kIsWeb) {
       final v = FinalClasses.getStorage.read('token');
       return v == null ? '' : v.toString();
@@ -59,6 +66,7 @@ class UserData {
   }
 
   static Future<void> saveUserJson(String jsonString) async {
+    if (PlatformRuntime.installed) return;
     if (kIsWeb) {
       await FinalClasses.getStorage.write('userData', jsonString);
     } else {
@@ -70,6 +78,10 @@ class UserData {
 
   /// استرجاع بيانات المستخدم كاملة
   static Future<UserModel?> getSavedUser() async {
+    if (PlatformRuntime.installed) {
+      final data = PlatformRuntime.userPayload;
+      return data == null ? null : UserModel.fromJson(data);
+    }
     String? jsonString;
     if (kIsWeb) {
       jsonString = FinalClasses.getStorage.read('userData')?.toString();
@@ -94,16 +106,22 @@ class UserData {
 
   /// حفظ حالة تذكر المستخدم
   static Future<void> saveIsRememberUser(bool value) async {
+    if (PlatformRuntime.installed) {
+      PlatformRuntime.rememberLogin = value;
+      return;
+    }
     FinalClasses.getStorage.write('isRemember', value);
   }
 
   /// استرجاع حالة تذكر المستخدم
   static Future<bool> getIsRememberUser() async {
+    if (PlatformRuntime.installed) return PlatformRuntime.rememberLogin;
     return FinalClasses.getStorage.read('isRemember') ?? false;
   }
 
   /// حذف كل البيانات المخزنة
   static Future<void> clearAllUserData() async {
+    if (PlatformRuntime.installed) return;
     await EmployeeWifiPresenceService.instance.stopNative();
     if (kIsWeb) {
       await FinalClasses.getStorage.remove('token');

@@ -18,6 +18,7 @@ import '../../../../../core/services/employee_wifi_presence_service.dart';
 import '../../../../../core/services/impersonation_state.dart';
 import '../../../../../core/services/notification_firebase_service.dart';
 import '../../../../../core/services/session_service.dart';
+import '../../../../../platform/tenant_scope.dart';
 import '../../../../../routes/app_routes.dart';
 import '../../../../admin/notifications/presentation/controllers/admin_notification_badge_controller.dart';
 import '../../../../employee/notifications/presentation/controllers/employee_notification_badge_controller.dart';
@@ -69,6 +70,10 @@ class LoginController extends GetxController {
   }
 
   Future<void> refreshBiometricLoginState() async {
+    if (PlatformRuntime.installed) {
+      canShowBiometricLogin.value = false;
+      return;
+    }
     if (kIsWeb) {
       canShowBiometricLogin.value = false;
       return;
@@ -101,6 +106,18 @@ class LoginController extends GetxController {
 
   void sendOtp(BuildContext context) async {
     if (!formKey.currentState!.validate()) return;
+    if (PlatformRuntime.installed) {
+      final email = emailController.text;
+      final password = passwordController.text;
+      final remember = isRemember.value;
+      isLoading(true);
+      try {
+        await PlatformRuntime.onLogin?.call(email, password, remember);
+      } finally {
+        isLoading(false);
+      }
+      return;
+    }
     isLoading(true);
     try {
       final fcmToken =

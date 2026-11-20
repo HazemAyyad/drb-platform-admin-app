@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
 
 import '../../firebase_options.dart';
 import 'notification_firebase_service.dart';
+import '../../platform/tenant_scope.dart';
 
 /// تهيئة Firebase + طلب إذن الإشعارات عند أول فتح للتطبيق (قبل Splash/Login).
 class AppBootstrap {
@@ -13,6 +14,7 @@ class AppBootstrap {
   static bool get isMobileReady => _mobileReady;
 
   static Future<void> initializeMobile() async {
+    if (PlatformRuntime.installed) return;
     if (kIsWeb || _mobileReady) {
       return;
     }

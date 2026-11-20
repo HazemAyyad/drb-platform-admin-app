@@ -1,0 +1,221 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:get/get.dart';
+import 'package:get_storage/get_storage.dart';
+import 'package:doctorbike/features/App_entr/splash/view/splash_screen.dart';
+import 'package:doctorbike/features/auth/presentation/login/views/login_screen.dart';
+import 'package:doctorbike/features/auth/presentation/login/controllers/login_controller.dart';
+import 'package:doctorbike/core/utils/app_colors.dart';
+import 'package:doctorbike/features/bottom_nav_bar/views/bottom_nav_bar_screen.dart';
+import 'package:doctorbike/features/admin/admin_dashbord/presentation/views/admin_dashboard_screen.dart';
+import 'package:doctorbike/features/bottom_nav_bar/controllers/bottom_nav_bar_controller.dart';
+import 'package:doctorbike/features/common_feature/presentation/user_profile/views/profile_screen.dart';
+import 'package:doctorbike/features/common_feature/presentation/user_profile/controllers/profile_controller.dart';
+import 'package:doctorbike/platform/legacy_session_bridge.dart';
+import 'package:doctorbike/platform/platform_admin_app.dart';
+import 'package:doctorbike/platform/tenant_scope.dart';
+import 'platform_session_test.dart' show PlatformFixture;
+
+class CachedController extends GetxController {
+  bool closed = false;
+  @override
+  void onClose() {
+    closed = true;
+    super.onClose();
+  }
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  late Directory preferencesDirectory;
+  setUpAll(() async {
+    preferencesDirectory = await Directory.systemTemp.createTemp('retail-ui-');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+            const MethodChannel('plugins.flutter.io/path_provider'),
+            (_) async => preferencesDirectory.path);
+    await GetStorage.init('retail_preferences');
+    await (FontLoader('Almarai')
+          ..addFont(
+              rootBundle.load('assets/fonts/Almarai/Almarai-Regular.ttf')))
+        .load();
+    await (FontLoader('MaterialIcons')
+          ..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf')))
+        .load();
+  });
+  tearDownAll(() async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+            const MethodChannel('plugins.flutter.io/path_provider'), null);
+    // get_storage retains its Windows file handle until this test isolate exits.
+  });
+  Widget sessionHost(PlatformFixture fixture) => PlatformAdminApp(
+      session: fixture.session,
+      loginBuilder: (_) => const Scaffold(body: Text('Fixture login')),
+      workspaceBuilder: (_) => Scaffold(
+          body: Text(
+              fixture.session.localUser?['user']?['name']?.toString() ?? '')));
+  Future<void> capture(WidgetTester tester, String name) async {
+    if (!const bool.fromEnvironment('RETAIL_CAPTURE_PREVIEWS')) return;
+    await tester.runAsync(() async {
+      for (final element in find.byType(Image).evaluate()) {
+        await precacheImage((element.widget as Image).image, element);
+      }
+    });
+    await tester.pump();
+    final boundary = tester
+        .renderObject<RenderRepaintBoundary>(find.byKey(const Key('capture')));
+    await tester.runAsync(() async {
+      final image = await boundary.toImage(pixelRatio: 1);
+      final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+      final file = File('.phase6/previews/$name.png');
+      await file.parent.create(recursive: true);
+      await file.writeAsBytes(bytes!.buffer.asUint8List());
+      image.dispose();
+    });
+  }
+
+  testWidgets(
+      'phone workspace switch disposes controllers and the old navigation stack',
+      (tester) async {
+    Get.testMode = true;
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    final fixture = PlatformFixture();
+    fixture.extraReset =
+        () => LegacySessionBridge.reset(clearDiskCache: () async {});
+    await tester.runAsync(() => fixture.session.restore());
+    await tester.pumpWidget(RepaintBoundary(
+        key: const Key('capture'), child: sessionHost(fixture)));
+    await tester.pumpAndSettle();
+    expect(find.text('Fixture login'), findsOneWidget);
+    await tester.runAsync(() => fixture.login());
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('store-a')), findsOneWidget);
+    await capture(tester, 'store-selection');
+    await tester.runAsync(() => fixture.enter('a'));
+    await tester.pumpAndSettle();
+    expect(find.text('Owner a'), findsOneWidget);
+    final old = Get.put(CachedController());
+    Get.to(() => const Scaffold(body: Text('Private screen A')));
+    await tester.pumpAndSettle();
+    expect(find.text('Private screen A'), findsOneWidget);
+    await tester.runAsync(() => fixture.enter('b'));
+    await tester.pumpAndSettle();
+    expect(old.closed, isTrue);
+    expect(Get.isRegistered<CachedController>(), isFalse);
+    expect(find.text('Private screen A'), findsNothing);
+    expect(find.text('Owner a'), findsNothing);
+    expect(find.text('Owner b'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    fixture.dispose();
+    Get.reset();
+    tester.view.resetPhysicalSize();
+    tester.view.resetDevicePixelRatio();
+  });
+
+  testWidgets('support banner persists on a nested screen', (tester) async {
+    Get.testMode = true;
+    final fixture = PlatformFixture();
+    await tester.runAsync(() => fixture.login());
+    await tester.runAsync(
+        () => fixture.session.startSupport('a', 'Read-only support fixture'));
+    await tester.pumpWidget(RepaintBoundary(
+        key: const Key('capture'), child: sessionHost(fixture)));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('جلسة دعم — للقراءة فقط'), findsOneWidget);
+    await capture(tester, 'support-read-only');
+    Get.to(() => const Scaffold(body: Text('Nested support screen')));
+    await tester.pumpAndSettle();
+    expect(find.text('Nested support screen'), findsOneWidget);
+    expect(find.textContaining('جلسة دعم — للقراءة فقط'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    fixture.dispose();
+    PlatformRuntime.environment = null;
+    Get.reset();
+  });
+
+  testWidgets('original dashboard opens inside the platform session',
+      (tester) async {
+    Get.testMode = true;
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    final fixture = PlatformFixture();
+    fixture.extraPrepare = LegacySessionBridge.prepare;
+    fixture.extraReset =
+        () => LegacySessionBridge.reset(clearDiskCache: () async {});
+    await tester.runAsync(() => fixture.login());
+    await tester.runAsync(() => fixture.enter('a'));
+    expect(fixture.session.ready, isTrue);
+    await tester.pumpWidget(RepaintBoundary(
+        key: const Key('capture'),
+        child: PlatformAdminApp(session: fixture.session)));
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomNavBarScreen), findsOneWidget);
+    expect(find.byType(AdminDashboardScreen), findsOneWidget);
+    expect(find.text('تبديل المحل'), findsNothing);
+    await capture(tester, 'original-dashboard');
+    Get.find<BottomNavBarController>().changePage(3);
+    await tester.pumpAndSettle();
+    expect(find.byType(ProfileScreen), findsOneWidget);
+    expect(find.text('تبديل المحل'), findsOneWidget);
+    final profileContext = tester.element(find.byType(ProfileScreen));
+    await tester.runAsync(() async {
+      Get.find<ProfileController>().logOutController.logOut(profileContext);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    });
+    await tester.pumpAndSettle();
+    expect(find.byType(LoginScreen), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    await tester
+        .runAsync(() => LegacySessionBridge.reset(clearDiskCache: () async {}));
+    fixture.dispose();
+    PlatformRuntime.environment = null;
+    Get.reset();
+    tester.view.resetPhysicalSize();
+    tester.view.resetDevicePixelRatio();
+  });
+
+  testWidgets('original splash and login widgets keep Doctor Bike theme',
+      (tester) async {
+    Get.testMode = true;
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    final fixture = PlatformFixture();
+    await tester.pumpWidget(RepaintBoundary(
+        key: const Key('capture'),
+        child: PlatformAdminApp(session: fixture.session)));
+    await tester.pumpAndSettle();
+    expect(find.byType(SplashScreen), findsOneWidget);
+    await capture(tester, 'original-splash');
+    await tester.runAsync(() => fixture.session.restore());
+    await tester.pumpAndSettle();
+    expect(find.byType(LoginScreen), findsOneWidget);
+    expect(Theme.of(tester.element(find.byType(LoginScreen))).primaryColor,
+        AppColors.primaryColor);
+    await capture(tester, 'original-login');
+    // Exercise the ORIGINAL form/controller through the central-login bridge.
+    final controller = Get.find<LoginController>();
+    controller.emailController.text = 'owner@example.test';
+    controller.passwordController.text = 'disposable-password';
+    controller.sendOtp(tester.element(find.byType(LoginScreen)));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('store-a')), findsOneWidget);
+    expect(
+        fixture.requests.any((r) => r.uri.path == '/api/platform/auth/login'),
+        isTrue);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    fixture.dispose();
+    PlatformRuntime.environment = null;
+    Get.reset();
+    tester.view.resetPhysicalSize();
+    tester.view.resetDevicePixelRatio();
+  });
+}

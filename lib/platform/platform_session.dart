@@ -1,0 +1,384 @@
+import 'dart:async';
+import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
+import 'central_session_store.dart';
+import 'platform_environment.dart';
+import 'tenant_scope.dart';
+
+enum PlatformStage {
+  restoring,
+  signedOut,
+  stores,
+  changing,
+  active,
+  unavailable
+}
+
+class StoreChoice {
+  StoreChoice(this.data);
+  final Map<String, dynamic> data;
+  String get id => data['id'].toString();
+  String get name => data['name']?.toString() ?? 'محل';
+  String get role => data['role']?.toString() ?? '';
+  String get roleLabel =>
+      const {
+        'owner': 'مالك',
+        'manager': 'مدير',
+        'employee': 'موظف',
+        'support': 'دعم'
+      }[role] ??
+      'عضو';
+  String get status => data['status']?.toString() ?? 'draft';
+  bool get available => data['available'] == true;
+  String get stateLabel => available
+      ? 'جاهز'
+      : switch (status) {
+          'draft' => 'بانتظار التجهيز',
+          'provisioning' => 'جارٍ تجهيز المحل',
+          'maintenance' => 'المحل قيد الصيانة',
+          'suspended' => 'المحل موقوف',
+          'active' => 'الاشتراك أو الصلاحية غير متاحين',
+          _ => 'المحل غير متاح',
+        };
+}
+
+class PlatformSession extends ChangeNotifier {
+  PlatformSession(
+      {required this.environment,
+      required this.storage,
+      required this.resetLocalState,
+      this.prepareLocalSession,
+      Dio? identityClient,
+      Dio Function()? tenantFactory})
+      : identity = identityClient ?? Dio(),
+        _tenantFactory = tenantFactory ?? PlatformRuntime.createTenantClient {
+    PlatformRuntime.environment = environment;
+    identity.options = BaseOptions(
+        baseUrl: environment.identity,
+        headers: {'Accept': 'application/json'},
+        followRedirects: false,
+        connectTimeout: const Duration(seconds: 20),
+        receiveTimeout: const Duration(seconds: 30));
+    identity.interceptors
+        .add(InterceptorsWrapper(onRequest: (request, handler) {
+      if (!environment.owns(request.uri) ||
+          !request.uri.path.startsWith(Uri.parse(environment.identity).path)) {
+        return handler.reject(DioException(
+            requestOptions: request, type: DioExceptionType.cancel));
+      }
+      handler.next(request);
+    }));
+    PlatformRuntime.onTenantFailure = _tenantFailed;
+    PlatformRuntime.onLogout = logout;
+    PlatformRuntime.onChooseStore = chooseAnother;
+    PlatformRuntime.onLogin = (email, password, remember) =>
+        login(email, password, remember: remember);
+  }
+
+  final PlatformEnvironment environment;
+  final CentralSessionStore storage;
+  final Future<void> Function() resetLocalState;
+  final Future<void> Function()? prepareLocalSession;
+  final Dio identity;
+  final Dio Function() _tenantFactory;
+  Dio? tenant;
+  PlatformStage stage = PlatformStage.restoring;
+  String message = '';
+  String? _centralToken;
+  Map<String, dynamic>? account, localUser, settings;
+  List<StoreChoice> stores = [];
+  StoreChoice? selected;
+  Timer? _expiry;
+  int _revision = 0;
+  bool _busy = false;
+  bool get busy => _busy;
+  bool get isSupport => PlatformRuntime.lease?.support != null;
+  bool get readOnly => PlatformRuntime.lease?.support?['read_only'] == true;
+  bool get ready =>
+      stage == PlatformStage.active &&
+      PlatformRuntime.valid(PlatformRuntime.lease);
+
+  Future<Map<String, dynamic>> _central(String method, String path,
+      {Object? data, String? token}) async {
+    final response = await identity.request(path,
+        data: data,
+        options: Options(method: method, headers: {
+          'Authorization': (token ?? _centralToken) == null
+              ? null
+              : 'Bearer ${token ?? _centralToken}'
+        }));
+    if (response.data is! Map) {
+      throw const FormatException('تعذر قراءة رد المنصة');
+    }
+    return Map<String, dynamic>.from(response.data);
+  }
+
+  Future<void> restore() => _action(() async {
+        _centralToken = await storage.read();
+        PlatformRuntime.rememberLogin = _centralToken != null;
+        if (_centralToken == null) {
+          stage = PlatformStage.signedOut;
+          return;
+        }
+        final me = await _central('GET', 'me');
+        account = Map<String, dynamic>.from(me['user'] as Map);
+        await _loadStores();
+      });
+
+  Future<void> login(String email, String password, {bool remember = false}) =>
+      _action(() async {
+        await _clearTenant();
+        await storage.clear();
+        _centralToken = null;
+        final data = await _central('POST', 'auth/login',
+            data: {'email': email.trim(), 'password': password});
+        final token = data['platform_token']?.toString() ?? '';
+        if (!token.startsWith('rps_')) {
+          throw const FormatException('تعذر التحقق من جلسة المنصة');
+        }
+        _centralToken = token;
+        PlatformRuntime.rememberLogin = remember;
+        account = Map<String, dynamic>.from(data['user'] as Map);
+        if (remember) await storage.write(token);
+        await _loadStores(autoSelect: true);
+      });
+
+  Future<void> reloadStores() => _action(() => _loadStores());
+  Future<void> _loadStores({bool autoSelect = false}) async {
+    final data = await _central('GET', 'stores');
+    stores = (data['stores'] as List)
+        .map((s) => StoreChoice(Map<String, dynamic>.from(s as Map)))
+        .toList();
+    stage = PlatformStage.stores;
+    if (autoSelect && stores.length == 1 && stores.single.available) {
+      await _enter(stores.single);
+    }
+  }
+
+  Future<void> enter(StoreChoice store) => _action(() => _enter(store));
+  Future<void> _enter(StoreChoice store) async {
+    if (!store.available) {
+      message = store.stateLabel;
+      stage = PlatformStage.stores;
+      return;
+    }
+    stage = PlatformStage.changing;
+    await _clearTenant();
+    selected = store;
+    notifyListeners();
+    final data = await _central('POST', 'stores/${store.id}/switch');
+    await _central('GET', 'stores/${store.id}/bootstrap');
+    await _attach(
+        store.id,
+        data['store_token'].toString(),
+        DateTime.now().toUtc().add(
+            Duration(seconds: (data['expires_in'] as num?)?.toInt() ?? 3600)));
+  }
+
+  Future<void> chooseAnother() => _action(() async {
+        if (isSupport) await _endSupportRemote();
+        await _clearTenant();
+        await _loadStores();
+      });
+
+  Future<void> renew() async {
+    if (selected != null && selected!.role != 'support') await enter(selected!);
+  }
+
+  Future<void> startSupport(String storeId, String reason) => _action(() async {
+        stage = PlatformStage.changing;
+        await _clearTenant();
+        notifyListeners();
+        final data = await _central('POST', 'support-access',
+            data: {'store_id': storeId.trim(), 'reason': reason.trim()});
+        final support = Map<String, dynamic>.from(data['support'] as Map);
+        selected = StoreChoice({
+          'id': storeId.trim(),
+          'name': 'دعم المحل ${storeId.trim()}',
+          'role': 'support',
+          'status': 'active',
+          'available': true
+        });
+        await _attach(storeId.trim(), data['store_token'].toString(),
+            DateTime.parse(support['expires_at'].toString()),
+            support: support);
+      });
+
+  Future<void> enableSupportWrite(String reason) => _action(() async {
+        final support = PlatformRuntime.lease?.support;
+        if (support == null) return;
+        final data = await _central('PATCH', 'support-access/${support['id']}',
+            data: {'confirm_write': true, 'write_reason': reason.trim()});
+        PlatformRuntime.lease!.support =
+            Map<String, dynamic>.from(data['support'] as Map);
+      });
+
+  Future<void> _attach(String storeId, String token, DateTime expires,
+      {Map<String, dynamic>? support}) async {
+    if (!token.startsWith('rtp_') || !expires.isAfter(DateTime.now().toUtc())) {
+      throw const FormatException('انتهت جلسة المحل');
+    }
+    final lease = TenantLease(
+        storeId: storeId,
+        accountId: account!['id'].toString(),
+        token: token,
+        expiresAt: expires,
+        epoch: PlatformRuntime.epoch,
+        support: support);
+    PlatformRuntime.lease = lease;
+    final client = _tenantFactory();
+    tenant = client;
+    final profile = await client.post('me');
+    if (!PlatformRuntime.valid(lease) ||
+        (profile.data as Map)['status'] != 'success') {
+      throw const FormatException('تعذر تحميل صلاحيات المستخدم');
+    }
+    final result = await client.get('app/settings');
+    if (!PlatformRuntime.valid(lease)) return;
+    localUser = Map<String, dynamic>.from(profile.data as Map);
+    PlatformRuntime.userPayload = localUser;
+    settings = Map<String, dynamic>.from(result.data as Map);
+    await prepareLocalSession?.call();
+    if (!PlatformRuntime.valid(lease)) return;
+    stage = PlatformStage.active;
+    _expiry = Timer(expires.difference(DateTime.now().toUtc()),
+        () => unawaited(_expireStore()));
+  }
+
+  Future<void> _expireStore() async {
+    final support = isSupport;
+    await _clearTenant(requirePurge: false);
+    stage = PlatformStage.unavailable;
+    message = support
+        ? 'انتهت جلسة الدعم. ابدأ جلسة جديدة عند الحاجة.'
+        : 'انتهت جلسة المحل. جددها للمتابعة.';
+    notifyListeners();
+  }
+
+  Future<void> _tenantFailed(int status, Map<String, dynamic> data) async {
+    if (_busy) {
+      return; // Bootstrap handles its own error before exposing a view.
+    }
+    if (status == 403 &&
+        !const [
+          'store_access_denied',
+          'subscription_unavailable',
+          'tenant_user_unavailable',
+          'organization_membership_unavailable'
+        ].contains(data['code'])) {
+      return;
+    }
+    await _clearTenant(requirePurge: false);
+    stage = PlatformStage.unavailable;
+    message = status == 401
+        ? 'انتهت جلسة المحل أو ألغيت. أعد اختيار المحل.'
+        : 'المحل أو الاشتراك أو الصلاحيات غير متاحة حاليًا.';
+    notifyListeners();
+  }
+
+  Future<void> _endSupportRemote() async {
+    final id = PlatformRuntime.lease?.support?['id'];
+    if (id != null) await _central('DELETE', 'support-access/$id');
+  }
+
+  Future<void> logout() async {
+    if (_busy) return;
+    _busy = true;
+    final token = _centralToken;
+    _revision++;
+    await _clearTenant(requirePurge: false);
+    _centralToken = null;
+    account = null;
+    PlatformRuntime.rememberLogin = false;
+    stores = [];
+    selected = null;
+    stage = PlatformStage.signedOut;
+    message = '';
+    await storage.clear();
+    notifyListeners();
+    try {
+      if (token != null) await _central('POST', 'auth/logout', token: token);
+    } catch (_) {
+      message = 'تم الخروج محليًا. تعذر تأكيد إلغاء الجلسة على الخادم.';
+    } finally {
+      _busy = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> _clearTenant({bool requirePurge = true}) async {
+    _expiry?.cancel();
+    _expiry = null;
+    PlatformRuntime.invalidate();
+    tenant?.close(force: true);
+    tenant = null;
+    localUser = null;
+    settings = null;
+    notifyListeners();
+    try {
+      await resetLocalState();
+    } catch (_) {
+      if (requirePurge) {
+        throw StateError('session_cleanup_failed');
+      }
+    }
+  }
+
+  Future<void> _action(Future<void> Function() work) async {
+    if (_busy) return;
+    _busy = true;
+    message = '';
+    final revision = _revision;
+    notifyListeners();
+    try {
+      await work();
+    } on DioException catch (error) {
+      if (revision != _revision || CancelToken.isCancel(error)) return;
+      final code = (error.response?.data is Map)
+          ? error.response!.data['code']?.toString()
+          : null;
+      if (stage == PlatformStage.active &&
+          PlatformRuntime.valid(PlatformRuntime.lease)) {
+        message = 'تعذر تنفيذ الإجراء. تحقق من الصلاحية والاتصال.';
+        return;
+      }
+      if (error.response?.statusCode == 401 &&
+          code != 'invalid_credentials' &&
+          error.requestOptions.uri.path
+              .startsWith(Uri.parse(environment.identity).path)) {
+        _centralToken = null;
+        account = null;
+        await storage.clear();
+      }
+      await _clearTenant(requirePurge: false);
+      stage = _centralToken == null
+          ? PlatformStage.signedOut
+          : PlatformStage.unavailable;
+      message = error.response?.statusCode == 401
+          ? 'تحقق من بيانات الدخول أو سجل الدخول من جديد.'
+          : error.response?.statusCode == 403
+              ? 'المحل أو الاشتراك أو الصلاحيات غير متاحة.'
+              : error.response?.statusCode == 409
+                  ? 'المحل مشغول بعملية أخرى. حاول مجددًا.'
+                  : 'تعذر الاتصال بالمنصة. حاول مجددًا.';
+    } catch (_) {
+      await _clearTenant(requirePurge: false);
+      stage = _centralToken == null
+          ? PlatformStage.signedOut
+          : PlatformStage.unavailable;
+      message = 'تعذر إكمال العملية بأمان. حاول مجددًا.';
+    } finally {
+      _busy = false;
+      notifyListeners();
+    }
+  }
+
+  @override
+  void dispose() {
+    _expiry?.cancel();
+    PlatformRuntime.invalidate();
+    tenant?.close(force: true);
+    identity.close(force: true);
+    super.dispose();
+  }
+}

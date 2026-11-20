@@ -7,6 +7,7 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 import '../databases/api/end_points.dart';
 import '../databases/api/api_request_backoff.dart';
 import 'user_data.dart';
+import '../../platform/tenant_scope.dart';
 
 enum SupportRealtimeState { disconnected, connecting, connected }
 
@@ -59,6 +60,7 @@ class SupportRealtimeService {
   }
 
   Future<void> _connect() async {
+    if (PlatformRuntime.installed) return;
     if (_disposed || _channel == null || _key.isEmpty) {
       onState(SupportRealtimeState.disconnected);
       return;

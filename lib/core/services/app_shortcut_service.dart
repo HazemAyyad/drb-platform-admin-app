@@ -8,6 +8,7 @@ import '../../routes/app_routes.dart';
 import 'languague_service.dart';
 import 'final_classes.dart';
 import 'initial_bindings.dart';
+import '../../platform/tenant_scope.dart';
 
 
 import '../helpers/app_failure_notice.dart';
@@ -30,6 +31,7 @@ class AppShortcutService {
       employeePermissions.contains(specialTasksPermissionId);
 
   Future<void> initialize() async {
+    if (PlatformRuntime.installed) return;
     if (kIsWeb || _isDesktopPlatform || _initialized) return;
     _initialized = true;
 
@@ -45,6 +47,7 @@ class AppShortcutService {
   }
 
   Future<void> refreshShortcutItems() async {
+    if (PlatformRuntime.installed) return;
     if (kIsWeb || _isDesktopPlatform || !_initialized) return;
 
     final lang = _currentLangCode();
@@ -74,6 +77,7 @@ class AppShortcutService {
   }
 
   void scheduleConsumePending() {
+    if (PlatformRuntime.installed) return;
     debugPrint(
       '[WidgetShortcutFlow] schedule consume pending=$_pendingShortcut route=${Get.currentRoute}',
     );

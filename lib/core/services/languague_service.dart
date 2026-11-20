@@ -4,6 +4,7 @@ import 'package:doctorbike/core/services/app_shortcut_service.dart';
 import 'package:doctorbike/core/services/final_classes.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import '../../platform/tenant_scope.dart';
 
 class LanguageController extends GetxController {
   var currentLocale = 'ar'.obs;
@@ -12,7 +13,8 @@ class LanguageController extends GetxController {
   void onInit() {
     super.onInit();
     currentLocale.value = getLang();
-    Get.updateLocale(Locale(currentLocale.value));
+    // PlatformAdminApp sets the initial locale before creating its bindings.
+    if (!PlatformRuntime.installed) Get.updateLocale(Locale(currentLocale.value));
   }
 
   void changeLanguage(String languageCode) {
@@ -30,10 +32,10 @@ class LanguageController extends GetxController {
   }
 
   String getLang() {
-    return FinalClasses.getStorage.read<String>('lang') ?? 'ar';
+    return FinalClasses.preferences.read<String>('lang') ?? 'ar';
   }
 
   void setLang(String languageCode) {
-    FinalClasses.getStorage.write('lang', languageCode);
+    FinalClasses.preferences.write('lang', languageCode);
   }
 }

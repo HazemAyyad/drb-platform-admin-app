@@ -22,6 +22,7 @@ import 'notification_firebase_service.dart';
 import 'session_service.dart';
 import 'admin_section_permissions.dart';
 import 'user_data.dart';
+import '../../platform/tenant_scope.dart';
 
 String userType = '';
 
@@ -582,6 +583,7 @@ class InitialBindings implements Bindings {
   @override
   void dependencies() {
     AppDependencyRegistry.registerAll();
+    if (PlatformRuntime.installed) return;
     _runAsyncSetup();
   }
 

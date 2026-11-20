@@ -6,6 +6,7 @@ import 'package:get/get.dart';
 import '../helpers/app_success_notice.dart';
 import '../utils/app_colors.dart';
 import 'biometric_auth_service.dart';
+import '../../platform/tenant_scope.dart';
 
 import '../helpers/app_failure_notice.dart';
 class BiometricPromptService {
@@ -17,6 +18,7 @@ class BiometricPromptService {
   bool _promptBusy = false;
 
   Future<void> showPostLoginPromptIfNeeded() async {
+    if (PlatformRuntime.installed) return;
     if (kIsWeb || _promptShownThisSession || _promptBusy) return;
 
     final service = BiometricAuthService.instance;

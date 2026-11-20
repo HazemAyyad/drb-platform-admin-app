@@ -1,0 +1,377 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
+import 'package:dio/dio.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:doctorbike/platform/central_session_store.dart';
+import 'package:doctorbike/platform/platform_environment.dart';
+import 'package:doctorbike/platform/platform_session.dart';
+import 'package:doctorbike/platform/tenant_scope.dart';
+
+class MemorySessionStore implements CentralSessionStore {
+  String? value;
+  @override
+  Future<String?> read() async => value;
+  @override
+  Future<void> write(String data) async {
+    value = data;
+  }
+
+  @override
+  Future<void> clear() async {
+    value = null;
+  }
+}
+
+class FixtureAdapter implements HttpClientAdapter {
+  FixtureAdapter(this.fixture);
+  final PlatformFixture fixture;
+  @override
+  Future<ResponseBody> fetch(RequestOptions options,
+      Stream<Uint8List>? requestStream, Future<void>? cancelFuture) async {
+    fixture.requests.add(options);
+    final map = await fixture.handle(options);
+    return ResponseBody.fromString(jsonEncode(map), fixture.status, headers: {
+      Headers.contentTypeHeader: ['application/json']
+    });
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
+
+class PlatformFixture {
+  final requests = <RequestOptions>[];
+  int status = 200;
+  bool failSwitch = false, offline = false, supportWrite = false;
+  bool oneStore = false, suspended = false, supervisor = false;
+  DateTime? supportExpires;
+  Completer<void>? hold;
+  String current = 'a';
+  final storage = MemorySessionStore();
+  late PlatformSession session;
+  int resets = 0;
+  Future<void> Function()? extraReset;
+  Future<void> Function()? extraPrepare;
+  PlatformFixture() {
+    session = PlatformSession(
+        environment: PlatformEnvironment('https://platform.example/'),
+        storage: storage,
+        resetLocalState: () async {
+          resets++;
+          await extraReset?.call();
+        },
+        prepareLocalSession: () async => await extraPrepare?.call(),
+        identityClient: Dio()..httpClientAdapter = FixtureAdapter(this),
+        tenantFactory: () => PlatformRuntime.createTenantClient()
+          ..httpClientAdapter = FixtureAdapter(this));
+  }
+  Future<Map<String, dynamic>> handle(RequestOptions r) async {
+    status = 200;
+    if (offline)
+      throw DioException(
+          requestOptions: r, type: DioExceptionType.connectionError);
+    final path = r.uri.path;
+    if (path.endsWith('/auth/login'))
+      return {
+        'platform_token': 'rps_fixture.secret',
+        'user': {
+          'id': 'central-owner',
+          'is_super_admin': supervisor,
+          'can_write_support': true
+        }
+      };
+    if (path == '/api/platform/me')
+      return {
+        'user': {'id': 'central-owner'}
+      };
+    if (path == '/api/platform/stores')
+      return {
+        'stores': [
+          {
+            'id': 'a',
+            'name': 'Store A',
+            'role': 'owner',
+            'status': suspended ? 'provisioning' : 'active',
+            'available': !suspended
+          },
+          if (!oneStore)
+            {
+              'id': 'b',
+              'name': 'Store B',
+              'role': 'employee',
+              'status': 'active',
+              'available': true
+            }
+        ]
+      };
+    if (path.endsWith('/switch')) {
+      if (failSwitch) {
+        status = 403;
+        return {'code': 'subscription_unavailable'};
+      }
+      current = path.split('/')[4];
+      return {
+        'store_id': current,
+        'store_token': 'rtp_$current.secret',
+        'expires_in': 3600
+      };
+    }
+    if (path.endsWith('/bootstrap'))
+      return {
+        'store': {'id': current},
+        'role': current == 'a' ? 'owner' : 'employee'
+      };
+    if (path == '/api/platform/support-access')
+      return {
+        'store_token': 'rtp_support.secret',
+        'support': {
+          'id': 'support-one',
+          'read_only': true,
+          'expires_at': (supportExpires ??
+                  DateTime.now().toUtc().add(const Duration(minutes: 15)))
+              .toIso8601String()
+        }
+      };
+    if (path == '/api/platform/support-access/support-one' &&
+        r.method == 'PATCH') {
+      supportWrite = true;
+      return {
+        'support': {'id': 'support-one', 'read_only': false}
+      };
+    }
+    if (path == '/api/me') {
+      final captured = r.headers['X-Store-ID'].toString();
+      if (hold != null) await hold!.future;
+      return {
+        'status': 'success',
+        'user': {
+          'id': 1,
+          'name': 'Owner $captured',
+          'type': captured == 'a' ? 'admin' : 'employee'
+        },
+        'employee_permissions': captured == 'a' ? [1] : [2]
+      };
+    }
+    if (path == '/api/app/settings')
+      return {
+        'status': 'success',
+        'settings': {'same_id_setting': r.headers['X-Store-ID']}
+      };
+    if (path == '/api/update/profile') return {'status': 'success'};
+    return {'status': 'success'};
+  }
+
+  Future<void> login({bool remember = false}) => session
+      .login('owner@example.test', 'fixture-password', remember: remember);
+  Future<void> enter(String id) =>
+      session.enter(session.stores.firstWhere((s) => s.id == id));
+  void dispose() {
+    hold?.complete();
+    session.dispose();
+    PlatformRuntime.environment = null;
+    PlatformRuntime.onTenantFailure = null;
+    PlatformRuntime.onLogout = null;
+  }
+}
+
+void main() {
+  late PlatformFixture f;
+  setUp(() {
+    f = PlatformFixture();
+  });
+  tearDown(() {
+    if (f.hold?.isCompleted == true) f.hold = null;
+    f.dispose();
+  });
+
+  test('missing, insecure or credential-bearing environment fails closed', () {
+    for (final value in [
+      '',
+      'https://user:secret@platform.example/',
+      'http://dr-bike.shop/',
+      'https://platform.example/?token=x'
+    ]) {
+      expect(() => PlatformEnvironment(value), throwsFormatException);
+    }
+    expect(() => PlatformEnvironment('http://127.0.0.1:8757/'),
+        throwsFormatException);
+    expect(
+        PlatformEnvironment('http://127.0.0.1:8757/', allowLocalHttp: true).api,
+        'http://127.0.0.1:8757/api/');
+    expect(PlatformEnvironment('https://platform.example/subdir').identity,
+        'https://platform.example/subdir/api/platform/');
+  });
+
+  test('central login stores only the central token when remember is selected',
+      () async {
+    await f.login(remember: true);
+    expect(f.session.stage, PlatformStage.stores);
+    expect(f.storage.value, 'rps_fixture.secret');
+    await f.enter('a');
+    expect(f.storage.value, 'rps_fixture.secret');
+    expect(
+        f.requests
+            .where((r) =>
+                r.uri.path.startsWith('/api/platform/') &&
+                !r.uri.path.endsWith('/auth/login'))
+            .every((r) =>
+                r.headers['Authorization'] == 'Bearer rps_fixture.secret'),
+        isTrue);
+    expect(
+        f.requests
+            .where((r) => r.uri.path == '/api/me')
+            .single
+            .headers['Authorization'],
+        'Bearer rtp_a.secret');
+  });
+
+  test(
+      'one available store opens automatically, a provisioning store stays closed',
+      () async {
+    f.oneStore = true;
+    f.suspended = true;
+    await f.login();
+    expect(f.session.stage, PlatformStage.stores);
+    expect(f.session.stores.single.stateLabel, 'جارٍ تجهيز المحل');
+    expect(PlatformRuntime.lease, isNull);
+    f.suspended = false;
+    await f.login();
+    expect(f.session.ready, isTrue);
+  });
+
+  test(
+      'identical local user IDs never preserve user permissions or settings after a switch',
+      () async {
+    await f.login();
+    await f.enter('a');
+    final old = f.session.tenant!;
+    final oldScope = PlatformRuntime.scopeKey;
+    PlatformRuntime.scoped('cached-list', () => <int>[1]);
+    await f.enter('b');
+    expect(f.session.localUser!['user']['id'], 1);
+    expect(f.session.localUser!['user']['name'], 'Owner b');
+    expect(f.session.localUser!['employee_permissions'], [2]);
+    expect(f.session.settings!['settings']['same_id_setting'], 'b');
+    expect(PlatformRuntime.scopeKey, isNot(oldScope));
+    expect(PlatformRuntime.scoped('cached-list', () => <int>[]), isEmpty);
+    await expectLater(old.post('me'), throwsA(isA<DioException>()));
+    expect(f.resets, greaterThanOrEqualTo(3));
+  });
+
+  test('a late response from A is canceled and cannot paint into B', () async {
+    await f.login();
+    await f.enter('a');
+    final old = f.session.tenant!;
+    f.hold = Completer<void>();
+    final request = old.post('me');
+    final assertion = expectLater(request, throwsA(isA<DioException>()));
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+    final hold = f.hold!;
+    f.hold = null;
+    await f.enter('b');
+    hold.complete();
+    await assertion;
+    expect(f.session.localUser!['user']['name'], 'Owner b');
+    expect(f.session.ready, isTrue);
+  });
+
+  test(
+      'a scoped consumer rejects foreign hosts, identity paths and caller token substitution',
+      () async {
+    await f.login();
+    await f.enter('a');
+    final dio = f.session.tenant!;
+    await expectLater(
+        dio.get('https://dr-bike.shop/api/me'), throwsA(isA<DioException>()));
+    await expectLater(dio.get('platform/stores'), throwsA(isA<DioException>()));
+    await dio.post('me',
+        options: Options(headers: {
+          'Authorization': 'Bearer rtp_b.secret',
+          'X-Store-ID': 'b'
+        }));
+    expect(f.requests.last.headers['Authorization'], 'Bearer rtp_a.secret');
+    expect(f.requests.last.headers['X-Store-ID'], 'a');
+    expect(f.requests.any((r) => r.uri.host == 'dr-bike.shop'), isFalse);
+  });
+
+  test('failed switch and offline restore never reopen cached tenant data',
+      () async {
+    await f.login(remember: true);
+    await f.enter('a');
+    f.failSwitch = true;
+    await f.enter('b');
+    expect(f.session.stage, PlatformStage.unavailable);
+    expect(f.session.localUser, isNull);
+    expect(PlatformRuntime.lease, isNull);
+    f.offline = true;
+    await f.session.restore();
+    expect(f.session.ready, isFalse);
+    expect(f.session.localUser, isNull);
+    expect(f.storage.value, 'rps_fixture.secret');
+  });
+
+  test('support is read only, explicit elevation does not extend its expiry',
+      () async {
+    await f.login();
+    await f.session.startSupport('a', 'Investigate a settings issue');
+    expect(f.session.readOnly, isTrue);
+    final expires = PlatformRuntime.lease!.expiresAt;
+    await expectLater(
+        f.session.tenant!.post('update/profile', data: {'name': 'x'}),
+        throwsA(isA<DioException>()));
+    expect(f.session.ready, isTrue);
+    await f.session.enableSupportWrite('Explicit repair approved');
+    expect(f.session.readOnly, isFalse);
+    expect(PlatformRuntime.lease!.expiresAt, expires);
+    await f.session.tenant!.post('update/profile', data: {'name': 'x'});
+    expect(f.supportWrite, isTrue);
+  });
+
+  test('support expiry closes the workspace without renewing support',
+      () async {
+    await f.login();
+    f.supportExpires =
+        DateTime.now().toUtc().add(const Duration(milliseconds: 50));
+    await f.session.startSupport('a', 'Investigate a settings issue');
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(f.session.stage, PlatformStage.unavailable);
+    expect(f.session.localUser, isNull);
+    expect(PlatformRuntime.lease, isNull);
+    final count = f.requests.length;
+    await f.session.renew();
+    expect(f.requests.length, count);
+  });
+
+  test(
+      'logout clears remembered credentials and scope even when the server is offline',
+      () async {
+    await f.login(remember: true);
+    await f.enter('a');
+    f.offline = true;
+    await f.session.logout();
+    expect(f.storage.value, isNull);
+    expect(f.session.stage, PlatformStage.signedOut);
+    expect(f.session.localUser, isNull);
+    expect(PlatformRuntime.lease, isNull);
+    expect(f.session.message, contains('محليًا'));
+  });
+
+  test(
+      'failed local cleanup prevents opening B and cannot prevent local logout',
+      () async {
+    await f.login(remember: true);
+    await f.enter('a');
+    f.extraReset = () async {
+      throw StateError('fixture-cache-unavailable');
+    };
+    final before = f.requests.length;
+    await f.enter('b');
+    expect(f.session.ready, isFalse);
+    expect(f.session.localUser, isNull);
+    expect(f.requests.length, before);
+    await f.session.logout();
+    expect(f.storage.value, isNull);
+    expect(f.session.stage, PlatformStage.signedOut);
+  });
+}

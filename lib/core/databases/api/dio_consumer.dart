@@ -10,11 +10,16 @@ import '../../services/user_data.dart';
 import 'api_consumer.dart';
 import 'api_request_backoff.dart';
 import 'end_points.dart';
+import '../../../platform/tenant_scope.dart';
 
 class DioConsumer extends ApiConsumer {
   final Dio dio;
 
   DioConsumer({required this.dio}) {
+    if (PlatformRuntime.installed) {
+      PlatformRuntime.bind(dio, PlatformRuntime.lease);
+      return;
+    }
     dio.options.baseUrl = EndPoints.baserUrl;
     // بعض الخيارات الافتراضية
     dio.options.connectTimeout = const Duration(seconds: 120);

@@ -11,6 +11,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:get/get.dart';
 import 'package:get_storage/get_storage.dart';
 import 'package:permission_handler/permission_handler.dart';
+import '../../platform/tenant_scope.dart';
 
 import '../../features/admin/notifications/presentation/controllers/admin_notification_badge_controller.dart';
 import '../../firebase_options.dart';
@@ -397,6 +398,7 @@ class NotificationFirebaseService {
   bool get isInitialized => _notificationsInitialized;
 
   Future<void> ensureInitialized() async {
+    if (PlatformRuntime.installed) return;
     if (_notificationsInitialized) {
       return;
     }
@@ -405,6 +407,7 @@ class NotificationFirebaseService {
   }
 
   Future<void> intNotification() async {
+    if (PlatformRuntime.installed) return;
     if (!_supportsFirebaseMessaging) {
       debugPrint(
         '[FCM] ${kIsWeb ? "web" : Platform.operatingSystem} platform - skipping Firebase Messaging APIs',
@@ -654,6 +657,7 @@ class NotificationFirebaseService {
 
   /// مزامنة التوكن مع السيرفر (موظف أو أدمن) بعد توفره.
   Future<void> syncFcmTokenToServer({required String source}) async {
+    if (PlatformRuntime.installed) return;
     if (!_supportsFirebaseMessaging) {
       debugPrint(
         '[FCM] Skip sync ($source): Firebase Messaging unsupported on ${kIsWeb ? "web" : Platform.operatingSystem}',
@@ -721,6 +725,7 @@ class NotificationFirebaseService {
   }
 
   Future<void> registerAdminDeviceTokenIfReady({required String source}) async {
+    if (PlatformRuntime.installed) return;
     if (!_supportsFirebaseMessaging) {
       debugPrint(
         '[FCM] Skip admin device-token ($source): Firebase Messaging unsupported on ${kIsWeb ? "web" : Platform.operatingSystem}',

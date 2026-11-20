@@ -1,3 +1,4 @@
+import "../../platform/tenant_scope.dart";
 import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
@@ -91,7 +92,7 @@ class FullScreenZoomImage extends StatelessWidget {
       final tempPath = '${tempDir.path}/$fileName';
       // 🧩 تحميل الصورة مؤقتاً
       if (_isNetworkMedia(mediaUrl)) {
-        await Dio().download(mediaUrl, tempPath);
+        await PlatformRuntime.unavailableMediaClient().download(mediaUrl, tempPath);
         savePath = tempPath;
       } else if (await sourceFile.exists()) {
         savePath = sourceFile.path;
@@ -152,7 +153,7 @@ class FullScreenZoomImage extends StatelessWidget {
           '${targetDir.path}/${_downloadFileName(mediaUrl, i + 1)}',
         );
         if (_isNetworkMedia(mediaUrl)) {
-          await Dio().download(mediaUrl, file.path);
+          await PlatformRuntime.unavailableMediaClient().download(mediaUrl, file.path);
         } else {
           final sourceFile = File(mediaUrl);
           if (!await sourceFile.exists()) {
@@ -199,7 +200,7 @@ class FullScreenZoomImage extends StatelessWidget {
         duration: const Duration(seconds: 2),
       );
 
-      final response = await Dio().get<List<int>>(
+      final response = await PlatformRuntime.unavailableMediaClient().get<List<int>>(
         mediaUrl,
         options: Options(responseType: ResponseType.bytes),
       );

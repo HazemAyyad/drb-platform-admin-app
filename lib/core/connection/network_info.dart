@@ -2,11 +2,15 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
+import '../../platform/tenant_scope.dart';
 
 class NetworkInfo {
   final Connectivity _connectivity = Connectivity();
 
   Future<bool> get isConnected async {
+    // The scoped HTTP request determines availability, including LAN-only
+    // platform servers. Do not probe a third-party DNS service from a tenant.
+    if (PlatformRuntime.installed) return PlatformRuntime.valid(PlatformRuntime.lease);
     final List<ConnectivityResult> results =
         await _connectivity.checkConnectivity();
 

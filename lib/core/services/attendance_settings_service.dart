@@ -4,15 +4,18 @@ import 'package:get/get.dart';
 import '../databases/api/api_consumer.dart';
 import '../databases/api/dio_consumer.dart';
 import '../databases/api/end_points.dart';
+import '../../platform/tenant_scope.dart';
 
 class AttendanceSettingsService {
   AttendanceSettingsService._();
+  final _lease = PlatformRuntime.lease;
 
-  static final AttendanceSettingsService instance =
-      AttendanceSettingsService._();
+  static final AttendanceSettingsService _legacy = AttendanceSettingsService._();
+  static AttendanceSettingsService get instance => PlatformRuntime.installed
+      ? PlatformRuntime.scoped('attendance-settings', AttendanceSettingsService._) : _legacy;
 
   ApiConsumer? get _api =>
-      Get.isRegistered<DioConsumer>() ? Get.find<DioConsumer>() : null;
+      (!PlatformRuntime.installed || PlatformRuntime.valid(_lease)) && Get.isRegistered<DioConsumer>() ? Get.find<DioConsumer>() : null;
 
   final RxBool qrEnabled = true.obs;
   final RxBool fingerprintEnabled = false.obs;

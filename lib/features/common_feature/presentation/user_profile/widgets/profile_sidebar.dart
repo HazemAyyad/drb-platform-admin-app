@@ -2,6 +2,7 @@ import 'package:doctorbike/core/services/initial_bindings.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:get/get.dart';
+import '../../../../../platform/tenant_scope.dart';
 
 import '../../../../../core/services/theme_service.dart';
 import '../../../../../core/utils/app_colors.dart';
@@ -48,6 +49,12 @@ class BuildProfileSidebar extends GetView<ProfileController> {
         SizedBox(height: 30.h),
 
         // قائمة الخيارات
+        if (PlatformRuntime.installed)
+          BuildSidebarItem(
+            title: 'تبديل المحل',
+            icon: Icons.storefront_outlined,
+            route: () => PlatformRuntime.onChooseStore?.call(),
+          ),
         BuildSidebarItem(
           title: 'personalDetails'.tr,
           icon: Icons.person,

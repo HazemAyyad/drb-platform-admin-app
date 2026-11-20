@@ -1,9 +1,10 @@
 // ignore_for_file: constant_identifier_names
+import '../../../platform/tenant_scope.dart';
 
 class EndPoints {
   /// يطابق مسار Laravel على الاستضافة: /api/...
-  static const String baserUrl = "https://dr-bike.shop/api/";
-  static const String baserUrlForImage = "https://dr-bike.shop/";
+  static String get baserUrl => PlatformRuntime.environment?.api ?? 'https://retail-platform.invalid/api/';
+  static String get baserUrlForImage => PlatformRuntime.environment?.root.toString() ?? 'https://retail-platform.invalid/';
 
   /// صور المتجر القديم (.NET): المسارات النسبية `Images/Items/...` لا تُخزَّن على Laravel.
   static const String legacyStoreImageBaseUrl =

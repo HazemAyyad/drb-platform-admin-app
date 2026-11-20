@@ -1,4 +1,5 @@
 import '../../data/models/employee_data_model.dart';
+import '../../../../../platform/tenant_scope.dart';
 
 class GeneralDataServes {
   final List<GeneralDataModel> employeeDataList = [];
@@ -7,6 +8,7 @@ class GeneralDataServes {
 
   // singleton pattern
   static final GeneralDataServes _instance = GeneralDataServes._internal();
-  factory GeneralDataServes() => _instance;
+  factory GeneralDataServes() => PlatformRuntime.installed
+      ? PlatformRuntime.scoped('general-data-service', GeneralDataServes._internal) : _instance;
   GeneralDataServes._internal();
 }

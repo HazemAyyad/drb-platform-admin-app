@@ -6,6 +6,7 @@ import '../../../../core/databases/api/api_consumer.dart';
 import '../../../../core/databases/api/end_points.dart';
 import '../../../../core/errors/error_model.dart';
 import '../../../../core/errors/expentions.dart';
+import '../../../../platform/tenant_scope.dart';
 
 class AuthRemoteDatasource {
   final ApiConsumer api;
@@ -116,6 +117,10 @@ class AuthRemoteDatasource {
   }
 
   Future<dynamic> logout({required String token}) async {
+    if (PlatformRuntime.installed) {
+      await PlatformRuntime.onLogout?.call();
+      return {'status': 'success'};
+    }
     try {
       final response = await api.post(
         EndPoints.logout,

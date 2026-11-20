@@ -1,5 +1,5 @@
 <resources>
-  <string name="app_name">دكتور بايك</string>
+  <string name="app_name">retail-platform</string>
   <string name="widget_add_special_task_label">إضافة مهمة خاصة</string>
   <string name="widget_add_special_task_subtitle">اضغط لفتح التطبيق</string>
   <string name="widget_add_special_task_description">اختصار سريع لإنشاء مهمة خاصة</string>

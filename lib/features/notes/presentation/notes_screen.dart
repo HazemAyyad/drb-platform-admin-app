@@ -1,3 +1,4 @@
+import "../../../platform/tenant_scope.dart";
 import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -806,7 +807,7 @@ class _NotesScreenState extends State<NotesScreen> {
         final filename =
             'note_attachment_${block.attachmentId}_${files.length}$extension';
         final path = p.join(shareDir.path, filename);
-        await dio.Dio().download(url, path);
+        await PlatformRuntime.unavailableMediaClient().download(url, path);
         if (await File(path).exists()) {
           files.add(XFile(path));
         } else {

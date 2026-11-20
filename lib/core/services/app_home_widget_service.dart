@@ -10,6 +10,7 @@ import 'app_shortcut_service.dart';
 import 'final_classes.dart';
 import 'languague_service.dart';
 import '../../routes/app_routes.dart';
+import '../../platform/tenant_scope.dart';
 
 /// Home screen widget (Android/iOS) for quick "add special task" access.
 class AppHomeWidgetService {
@@ -31,6 +32,7 @@ class AppHomeWidgetService {
   bool _initialized = false;
 
   Future<void> initialize() async {
+    if (PlatformRuntime.installed) return;
     if (kIsWeb || _isDesktopPlatform || _initialized) return;
     _initialized = true;
 
@@ -52,6 +54,7 @@ class AppHomeWidgetService {
   }
 
   Future<void> syncPresentation() async {
+    if (PlatformRuntime.installed) return;
     if (kIsWeb || _isDesktopPlatform) return;
 
     final lang = _currentLangCode();

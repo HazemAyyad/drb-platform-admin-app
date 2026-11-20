@@ -12,6 +12,7 @@ import '../../../../../core/services/notification_firebase_service.dart';
 import '../../../../../routes/app_routes.dart';
 import '../../../../auth/domain/usecases/logout_usecase.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
+import '../../../../../platform/tenant_scope.dart';
 
 class LogOutController extends GetxController {
   Logout logout;
@@ -60,6 +61,15 @@ class LogOutController extends GetxController {
 
   // دالة لتسجيل الخروج
   void logOut(BuildContext context) async {
+    if (PlatformRuntime.installed) {
+      isLoading(true);
+      try {
+        await PlatformRuntime.onLogout?.call();
+      } finally {
+        isLoading(false);
+      }
+      return;
+    }
     isLoading(true);
 
     try {

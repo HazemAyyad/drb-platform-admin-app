@@ -7,22 +7,22 @@ class ThemeService {
   static final String _storageKey = 'ThemeMode';
 
   static RxBool isDark =
-      RxBool(FinalClasses.getStorage.read(_storageKey) ?? false);
+      RxBool(FinalClasses.preferences.read(_storageKey) ?? false);
 
   static ThemeService instance = ThemeService._();
   // ignore: empty_constructor_bodies
   ThemeService._() {}
   set themeMode(ThemeMode themeMode) {
     if (themeMode == ThemeMode.system) {
-      FinalClasses.getStorage.remove(_storageKey);
+      FinalClasses.preferences.remove(_storageKey);
     } else {
-      FinalClasses.getStorage.write(_storageKey, themeMode == ThemeMode.dark);
+      FinalClasses.preferences.write(_storageKey, themeMode == ThemeMode.dark);
     }
     Get.changeThemeMode(themeMode);
   }
 
   ThemeMode get themeMode {
-    switch (FinalClasses.getStorage.read(_storageKey)) {
+    switch (FinalClasses.preferences.read(_storageKey)) {
       case true:
         return ThemeMode.dark;
       case false:

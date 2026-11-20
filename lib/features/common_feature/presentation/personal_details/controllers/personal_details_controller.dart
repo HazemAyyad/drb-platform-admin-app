@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'dart:io';
 import 'package:image_picker/image_picker.dart';
+import '../../../../../platform/tenant_scope.dart';
 
 import '../../../../../core/errors/failure.dart';
 import '../../../../../core/helpers/api_error_message.dart';
@@ -125,6 +126,10 @@ class PersonalDetailsController extends GetxController {
   }
 
   void updateUserProfile(BuildContext context) async {
+    if (PlatformRuntime.lease?.support?['read_only'] == true) {
+      AppFailureNotice.show(title: 'جلسة دعم', message: 'هذه الجلسة للقراءة فقط.');
+      return;
+    }
     if (!formKey.currentState!.validate()) {
       return;
     }

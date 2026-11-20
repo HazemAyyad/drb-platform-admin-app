@@ -5,12 +5,17 @@ import '../databases/api/api_consumer.dart';
 import '../databases/api/dio_consumer.dart';
 import '../databases/api/end_points.dart';
 import 'final_classes.dart';
+import '../../platform/tenant_scope.dart';
 
 /// Cached app-wide settings from the API (e.g. default subtask bonus points).
 class AppSettingsService {
   AppSettingsService._();
+  final _storage = FinalClasses.getStorage;
+  final _lease = PlatformRuntime.lease;
 
-  static final AppSettingsService instance = AppSettingsService._();
+  static final AppSettingsService _legacy = AppSettingsService._();
+  static AppSettingsService get instance => PlatformRuntime.installed
+      ? PlatformRuntime.scoped('app-settings', AppSettingsService._) : _legacy;
 
   static const _cacheKey = 'app_settings_subtask_bonus_default';
   static const _fabCacheKey = 'app_settings_admin_fab_options';
@@ -66,43 +71,43 @@ class AppSettingsService {
   bool _loaded = false;
 
   ApiConsumer? get _api =>
-      Get.isRegistered<DioConsumer>() ? Get.find<DioConsumer>() : null;
+      (!PlatformRuntime.installed || PlatformRuntime.valid(_lease)) && Get.isRegistered<DioConsumer>() ? Get.find<DioConsumer>() : null;
 
   Future<void> ensureLoaded({bool force = false}) async {
     if (_loaded && !force) return;
 
-    final cached = FinalClasses.getStorage.read(_cacheKey);
+    final cached = _storage.read(_cacheKey);
     if (cached != null) {
       final n = int.tryParse(cached.toString());
       if (n != null && n >= 0) subtaskBonusDefault.value = n;
     }
-    final cachedFab = FinalClasses.getStorage.read(_fabCacheKey);
+    final cachedFab = _storage.read(_fabCacheKey);
     if (cachedFab != null) {
       adminFabOptions.assignAll(_decodeFabOptions(cachedFab.toString()));
     }
     final cachedWifi =
-        FinalClasses.getStorage.read(_employeeAllowedWifiSsidsCacheKey);
+        _storage.read(_employeeAllowedWifiSsidsCacheKey);
     if (cachedWifi != null) {
       employeeAllowedWifiSsids.value = cachedWifi.toString();
     }
     final cachedPasswordResetOtpDeliveryMethod =
-        FinalClasses.getStorage.read(_passwordResetOtpDeliveryMethodCacheKey);
+        _storage.read(_passwordResetOtpDeliveryMethodCacheKey);
     if (cachedPasswordResetOtpDeliveryMethod != null) {
       passwordResetOtpDeliveryMethod.value =
           _normalizePasswordResetOtpDeliveryMethod(
         cachedPasswordResetOtpDeliveryMethod.toString(),
       );
     }
-    final cachedVariance = FinalClasses.getStorage.read(_salesVarianceCacheKey);
+    final cachedVariance = _storage.read(_salesVarianceCacheKey);
     if (cachedVariance != null) {
       final v = double.tryParse(cachedVariance.toString());
       if (v != null && v >= 0) salesDailyVarianceAlertThreshold.value = v;
     }
-    final cachedMaxFloat = FinalClasses.getStorage.read(_salesMaxFloatCacheKey);
+    final cachedMaxFloat = _storage.read(_salesMaxFloatCacheKey);
     if (cachedMaxFloat is Map) {
       _applyMaxFloatMap(cachedMaxFloat);
     }
-    final cachedCosting = FinalClasses.getStorage.read(
+    final cachedCosting = _storage.read(
       _inventoryCostingMethodCacheKey,
     );
     if (cachedCosting != null) {
@@ -110,7 +115,7 @@ class AppSettingsService {
           _normalizeInventoryCostingMethod(cachedCosting.toString());
     }
     final cachedClosingPrompt =
-        FinalClasses.getStorage.read(_pendingClosingPromptCacheKey);
+        _storage.read(_pendingClosingPromptCacheKey);
     if (cachedClosingPrompt != null) {
       adminPendingClosingPromptEnabled.value =
           cachedClosingPrompt == true || cachedClosingPrompt.toString() == '1';
@@ -133,18 +138,18 @@ class AppSettingsService {
           );
           if (v != null && v >= 0) {
             subtaskBonusDefault.value = v;
-            await FinalClasses.getStorage.write(_cacheKey, v);
+            await _storage.write(_cacheKey, v);
           }
           final fabRaw = settings['admin_fab_options']?.toString();
           if (fabRaw != null) {
             final options = _decodeFabOptions(fabRaw);
             adminFabOptions.assignAll(options);
-            await FinalClasses.getStorage.write(_fabCacheKey, fabRaw);
+            await _storage.write(_fabCacheKey, fabRaw);
           }
           final wifiRaw = settings['employee_allowed_wifi_ssids']?.toString();
           if (wifiRaw != null) {
             employeeAllowedWifiSsids.value = wifiRaw;
-            await FinalClasses.getStorage.write(
+            await _storage.write(
               _employeeAllowedWifiSsidsCacheKey,
               wifiRaw,
             );
@@ -155,7 +160,7 @@ class AppSettingsService {
             final method =
                 _normalizePasswordResetOtpDeliveryMethod(resetOtpMethod);
             passwordResetOtpDeliveryMethod.value = method;
-            await FinalClasses.getStorage.write(
+            await _storage.write(
               _passwordResetOtpDeliveryMethodCacheKey,
               method,
             );
@@ -165,7 +170,7 @@ class AppSettingsService {
           );
           if (variance != null && variance >= 0) {
             salesDailyVarianceAlertThreshold.value = variance;
-            await FinalClasses.getStorage.write(
+            await _storage.write(
               _salesVarianceCacheKey,
               variance,
             );
@@ -173,7 +178,7 @@ class AppSettingsService {
           final maxFloat = settings['sales_daily_max_float'];
           if (maxFloat is Map) {
             _applyMaxFloatMap(maxFloat);
-            await FinalClasses.getStorage
+            await _storage
                 .write(_salesMaxFloatCacheKey, maxFloat);
           }
           final shiply = settings['shiply'];
@@ -190,7 +195,7 @@ class AppSettingsService {
           if (costing != null) {
             final method = _normalizeInventoryCostingMethod(costing);
             inventoryCostingMethod.value = method;
-            await FinalClasses.getStorage.write(
+            await _storage.write(
               _inventoryCostingMethodCacheKey,
               method,
             );
@@ -205,7 +210,7 @@ class AppSettingsService {
                 closingPrompt.toString() == '1' ||
                 closingPrompt.toString().toLowerCase() == 'true';
             adminPendingClosingPromptEnabled.value = enabled;
-            await FinalClasses.getStorage.write(
+            await _storage.write(
               _pendingClosingPromptCacheKey,
               enabled,
             );
@@ -230,7 +235,7 @@ class AppSettingsService {
       final data = _responseData(response);
       if (data is Map && data['status']?.toString() == 'success') {
         subtaskBonusDefault.value = value;
-        await FinalClasses.getStorage.write(_cacheKey, value);
+        await _storage.write(_cacheKey, value);
         return true;
       }
     } catch (_) {}
@@ -249,7 +254,7 @@ class AppSettingsService {
       final data = _responseData(response);
       if (data is Map && data['status']?.toString() == 'success') {
         adminPendingClosingPromptEnabled.value = enabled;
-        await FinalClasses.getStorage.write(
+        await _storage.write(
           _pendingClosingPromptCacheKey,
           enabled,
         );
@@ -279,11 +284,11 @@ class AppSettingsService {
       if (data is Map && data['status']?.toString() == 'success') {
         salesDailyVarianceAlertThreshold.value = varianceAlertThreshold;
         salesDailyMaxFloat.assignAll(maxFloat);
-        await FinalClasses.getStorage.write(
+        await _storage.write(
           _salesVarianceCacheKey,
           varianceAlertThreshold,
         );
-        await FinalClasses.getStorage.write(_salesMaxFloatCacheKey, maxFloat);
+        await _storage.write(_salesMaxFloatCacheKey, maxFloat);
         return true;
       }
     } catch (_) {}
@@ -337,7 +342,7 @@ class AppSettingsService {
               settings['inventory_costing_method_effective_from']?.toString() ??
                   '';
         }
-        await FinalClasses.getStorage.write(
+        await _storage.write(
           _inventoryCostingMethodCacheKey,
           normalized,
         );
@@ -361,7 +366,7 @@ class AppSettingsService {
       final data = _responseData(response);
       if (data is Map && data['status']?.toString() == 'success') {
         passwordResetOtpDeliveryMethod.value = normalized;
-        await FinalClasses.getStorage.write(
+        await _storage.write(
           _passwordResetOtpDeliveryMethodCacheKey,
           normalized,
         );
@@ -475,7 +480,7 @@ class AppSettingsService {
       final data = _responseData(response);
       if (data is Map && data['status']?.toString() == 'success') {
         adminFabOptions.assignAll(options);
-        await FinalClasses.getStorage.write(_fabCacheKey, encoded);
+        await _storage.write(_fabCacheKey, encoded);
         return true;
       }
     } catch (_) {}
@@ -499,7 +504,7 @@ class AppSettingsService {
             ? settings['employee_allowed_wifi_ssids']?.toString() ?? normalized
             : normalized;
         employeeAllowedWifiSsids.value = next;
-        await FinalClasses.getStorage.write(
+        await _storage.write(
           _employeeAllowedWifiSsidsCacheKey,
           next,
         );

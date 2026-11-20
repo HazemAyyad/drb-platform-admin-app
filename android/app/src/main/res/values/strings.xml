@@ -1,5 +1,5 @@
 <resources>
-  <string name="app_name">DoctorBike</string>
+  <string name="app_name">retail-platform</string>
   <string name="widget_add_special_task_label">Add special task</string>
   <string name="widget_add_special_task_subtitle">Tap to open the app</string>
   <string name="widget_add_special_task_description">Quick shortcut to create a private task</string>

@@ -11,6 +11,7 @@ import '../databases/api/dio_consumer.dart';
 import '../databases/api/end_points.dart';
 import 'final_classes.dart';
 import 'user_data.dart';
+import '../../platform/tenant_scope.dart';
 
 class AppVersionTrackingService with WidgetsBindingObserver {
   AppVersionTrackingService._();
@@ -26,6 +27,7 @@ class AppVersionTrackingService with WidgetsBindingObserver {
   DateTime? _lastSyncAt;
 
   void start() {
+    if (PlatformRuntime.installed) return;
     if (kIsWeb || _observerRegistered) return;
     WidgetsBinding.instance.addObserver(this);
     _observerRegistered = true;
@@ -39,6 +41,7 @@ class AppVersionTrackingService with WidgetsBindingObserver {
   }
 
   Future<void> sync({required String source, bool force = false}) async {
+    if (PlatformRuntime.installed) return;
     if (kIsWeb || _syncing) return;
 
     final platform = _currentPlatform();

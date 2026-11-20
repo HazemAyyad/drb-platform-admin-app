@@ -1,4 +1,4 @@
-
+import '../../../../../platform/tenant_scope.dart';
 class StockServices {
   int page = 1;
 
@@ -13,6 +13,7 @@ class StockServices {
 
   // singleton pattern
   static final StockServices _instance = StockServices._internal();
-  factory StockServices() => _instance;
+  factory StockServices() => PlatformRuntime.installed
+      ? PlatformRuntime.scoped('stock-service', StockServices._internal) : _instance;
   StockServices._internal();
 }

@@ -1,7 +1,7 @@
+import "../../platform/tenant_scope.dart";
 import 'dart:async';
 import 'dart:io';
 
-import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:gallery_saver_plus/gallery_saver.dart';
@@ -259,7 +259,7 @@ class _VideoViewState extends State<VideoView> {
       final fileName = widget.videoPath.split('/').last;
       final tempPath = "${dir.path}/$fileName";
 
-      await Dio().download(widget.videoPath, tempPath);
+      await PlatformRuntime.unavailableMediaClient().download(widget.videoPath, tempPath);
 
       final success = await GallerySaver.saveVideo(
         tempPath,

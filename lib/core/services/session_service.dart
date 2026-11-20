@@ -14,6 +14,7 @@ import 'initial_bindings.dart';
 import 'user_data.dart';
 
 import '../helpers/app_failure_notice.dart';
+import '../../platform/tenant_scope.dart';
 
 const _loginRoutes = <String>{
   AppRoutes.LOGINORSIGNUPSCREEN,
@@ -136,6 +137,10 @@ class SessionService {
 
   static Future<void> clearSessionAndGoToLogin(
       {bool showMessage = true}) async {
+    if (PlatformRuntime.installed) {
+      await PlatformRuntime.onTenantFailure?.call(401, {});
+      return;
+    }
     if (_redirectingToLogin) return;
     if (_loginRoutes.contains(Get.currentRoute)) return;
 

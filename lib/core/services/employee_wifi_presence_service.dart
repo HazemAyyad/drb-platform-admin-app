@@ -13,6 +13,7 @@ import '../databases/api/end_points.dart';
 import 'final_classes.dart';
 import 'impersonation_state.dart';
 import 'initial_bindings.dart';
+import '../../platform/tenant_scope.dart';
 
 class EmployeeWifiPresenceService {
   EmployeeWifiPresenceService._();
@@ -67,6 +68,8 @@ class EmployeeWifiPresenceService {
   Future<void> openPermissionSettings() => openAppSettings();
 
   void start() {
+    // Native background identity has not been made tenant-aware yet.
+    if (PlatformRuntime.installed) return;
     if (userType != 'employee' ||
         ImpersonationState.isAdminImpersonatingEmployee ||
         _running) {
