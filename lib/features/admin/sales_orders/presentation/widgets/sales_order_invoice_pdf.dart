@@ -6,6 +6,7 @@ import 'package:printing/printing.dart';
 
 import '../../data/models/sales_order_model.dart';
 import '../../../../../core/helpers/show_net_image.dart';
+import '../../../../../branding/invoice_branding.dart';
 
 class SalesOrderInvoicePdf {
   SalesOrderInvoicePdf._();
@@ -17,18 +18,14 @@ class SalesOrderInvoicePdf {
 
   static Future<Uint8List> build(SalesOrderDetailModel order,
       {bool includeNotes = false, bool includeProductImages = false}) async {
+    final branding = InvoiceBranding.capture();
     final regular = pw.Font.ttf(
       await rootBundle.load('assets/fonts/Almarai/Almarai-Regular.ttf'),
     );
     final bold = pw.Font.ttf(
       await rootBundle.load('assets/fonts/Almarai/Almarai-Bold.ttf'),
     );
-    pw.MemoryImage? logo;
-    try {
-      final data =
-          await rootBundle.load('assets/images/purchase_invoice_logo.jpg');
-      logo = pw.MemoryImage(data.buffer.asUint8List());
-    } catch (_) {}
+    final logo = await branding.logo('assets/images/purchase_invoice_logo.jpg');
 
     final rows = invoiceItems(order.items);
     final images = <int, pw.ImageProvider>{};
@@ -75,7 +72,7 @@ class SalesOrderInvoicePdf {
           ),
         ),
         build: (_) => [
-          _header(order, logo, bold),
+          _header(order, logo, bold, branding),
           pw.Container(
               margin: const pw.EdgeInsets.symmetric(vertical: 10),
               height: 1.3,
@@ -158,6 +155,7 @@ class SalesOrderInvoicePdf {
     SalesOrderDetailModel order,
     pw.MemoryImage? logo,
     pw.Font bold,
+    InvoiceBranding branding,
   ) {
     return pw.Directionality(
       textDirection: pw.TextDirection.ltr,
@@ -183,10 +181,11 @@ class SalesOrderInvoicePdf {
           ),
           pw.SizedBox(
             width: 120,
-            child: pw.Text('دكتور بايك',
+            child: pw.Text(branding.title('دكتور بايك'),
                 textDirection: pw.TextDirection.rtl,
                 textAlign: pw.TextAlign.right,
-                style: pw.TextStyle(font: bold, fontSize: 20, color: _brand)),
+                style: pw.TextStyle(
+                    font: bold, fontSize: 20, color: branding.color(_brand))),
           ),
         ],
       ),

@@ -7,6 +7,7 @@ import 'package:doctorbike/platform/central_session_store.dart';
 import 'package:doctorbike/platform/platform_environment.dart';
 import 'package:doctorbike/platform/platform_session.dart';
 import 'package:doctorbike/platform/tenant_scope.dart';
+import 'package:doctorbike/branding/store_branding.dart';
 
 class MemorySessionStore implements CentralSessionStore {
   String? value;
@@ -42,6 +43,7 @@ class FixtureAdapter implements HttpClientAdapter {
 
 class PlatformFixture {
   final requests = <RequestOptions>[];
+  final brands = <String, Map<String, dynamic>>{};
   int status = 200;
   bool failSwitch = false,
       failLogin = false,
@@ -56,10 +58,11 @@ class PlatformFixture {
   int resets = 0;
   Future<void> Function()? extraReset;
   Future<void> Function()? extraPrepare;
-  PlatformFixture() {
+  PlatformFixture({BrandingCache? brandingCache}) {
     session = PlatformSession(
         environment: PlatformEnvironment('https://platform.example/'),
         storage: storage,
+        brandingCache: brandingCache,
         resetLocalState: () async {
           resets++;
           await extraReset?.call();
@@ -126,9 +129,20 @@ class PlatformFixture {
     }
     if (path.endsWith('/bootstrap'))
       return {
+        'branding': brands[current],
         'store': {'id': current},
         'role': current == 'a' ? 'owner' : 'employee'
       };
+    if (path.endsWith('/branding') && r.method == 'PATCH') {
+      final id = path.split('/')[4];
+      final previous = brands[id]!;
+      brands[id] = {
+        ...previous,
+        ...Map<String, dynamic>.from(r.data),
+        'version': (previous['version'] as int) + 1
+      };
+      return {'branding': brands[id]};
+    }
     if (path == '/api/platform/support-access')
       return {
         'store_token': 'rtp_support.secret',

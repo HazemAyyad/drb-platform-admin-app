@@ -2,6 +2,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import '../../../../../branding/invoice_branding.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:get/get.dart';
@@ -22,7 +23,8 @@ import '../../../maintenance/data/repositories/maintenance_implement.dart';
 import '../../../maintenance/domain/usecases/get_maintenance_invoice_usecase.dart';
 import '../../../maintenance/presentation/widgets/maintenance_invoice_sheet.dart';
 import '../../data/models/invoice_model.dart';
-import '../../data/utils/sale_variant_display.dart' show formatInstantSaleBonusName;
+import '../../data/utils/sale_variant_display.dart'
+    show formatInstantSaleBonusName;
 import '../controllers/sales_controller.dart';
 import '../widgets/invoice_package_expandable_line.dart';
 
@@ -43,7 +45,8 @@ class BillDetailsScreen extends GetView<SalesController> {
           IconButton(
             tooltip: 'edit'.tr,
             onPressed: () {
-              if (!controller.isLoading.value && controller.invoiceModel != null) {
+              if (!controller.isLoading.value &&
+                  controller.invoiceModel != null) {
                 controller.openEditInstantSaleFromInvoice(context);
               }
             },
@@ -1217,15 +1220,6 @@ class SalesInvoicePdfBuilder {
     }
   }
 
-  static Future<pw.MemoryImage?> _logo() async {
-    try {
-      final data = await rootBundle.load('assets/images/dark_Logo.png');
-      return pw.MemoryImage(data.buffer.asUint8List());
-    } catch (_) {
-      return null;
-    }
-  }
-
   static String _money(dynamic value) {
     final parsed = value is num ? value.toDouble() : double.tryParse('$value');
     return NumberFormat('#,##0.00').format(parsed ?? 0);
@@ -1328,9 +1322,10 @@ class SalesInvoicePdfBuilder {
     InvoiceModel invoice, {
     bool includeProductImages = false,
   }) async {
+    final branding = InvoiceBranding.capture();
     final regular = await _regular();
     final bold = await _bold();
-    final logo = await _logo();
+    final logo = await branding.logo('assets/images/dark_Logo.png');
     final rows = await _lineRows(
       invoice,
       includeProductImages: includeProductImages,
@@ -1349,11 +1344,11 @@ class SalesInvoicePdfBuilder {
             children: [
               pw.Expanded(
                 child: pw.Text(
-                  'دكتور بايك - ${'salesInvoiceNonTaxTitle'.tr}',
+                  '${branding.title('دكتور بايك')} - ${'salesInvoiceNonTaxTitle'.tr}',
                   style: pw.TextStyle(
                     font: bold,
                     fontSize: 21,
-                    color: PdfColors.deepPurple600,
+                    color: branding.color(PdfColors.deepPurple600),
                   ),
                 ),
               ),

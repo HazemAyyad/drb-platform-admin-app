@@ -10,6 +10,7 @@ import 'platform/platform_environment.dart';
 import 'platform/platform_network_guard.dart';
 import 'platform/platform_session.dart';
 import 'platform/tenant_scope.dart';
+import 'branding/store_branding.dart';
 
 void main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -19,9 +20,15 @@ void main(List<String> args) async {
     PlatformRuntime.environment = environment;
     if (!kIsWeb) HttpOverrides.global = PlatformNetworkGuard();
     await GetStorage.init('retail_preferences');
+    await GetStorage.init('retail_branding');
+    final brandingBox = GetStorage('retail_branding');
     final session = PlatformSession(
         environment: environment,
         storage: SecureCentralSessionStore(environment.storageKey),
+        brandingCache: BrandingCache(
+            environment: environment.root.toString(),
+            read: brandingBox.read<String>,
+            write: (key, value) => brandingBox.write(key, value)),
         resetLocalState: LegacySessionBridge.reset,
         prepareLocalSession: LegacySessionBridge.prepare);
     runApp(PlatformAdminApp(session: session));

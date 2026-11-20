@@ -19,6 +19,10 @@ import 'package:doctorbike/platform/legacy_session_bridge.dart';
 import 'package:doctorbike/platform/platform_admin_app.dart';
 import 'package:doctorbike/platform/tenant_scope.dart';
 import 'platform_session_test.dart' show PlatformFixture;
+import '../branding/store_branding_test.dart' show brandingFixture;
+import 'package:doctorbike/branding/branding_editor.dart';
+import 'package:doctorbike/branding/store_branding.dart';
+import 'package:doctorbike/branding/invoice_branding.dart';
 
 class CachedController extends GetxController {
   bool closed = false;
@@ -180,6 +184,57 @@ void main() {
     Get.reset();
     tester.view.resetPhysicalSize();
     tester.view.resetDevicePixelRatio();
+  });
+
+  testWidgets(
+      'store branding changes the theme, owner editor and invoice snapshot without crossing stores',
+      (tester) async {
+    Get.testMode = true;
+    final fixture = PlatformFixture();
+    fixture.brands
+        .addAll({'a': brandingFixture('a'), 'b': brandingFixture('b')});
+    await tester.runAsync(() => fixture.login());
+    await tester.runAsync(() => fixture.enter('a'));
+    await tester.pumpWidget(PlatformAdminApp(
+        session: fixture.session,
+        workspaceBuilder: (_) =>
+            const Scaffold(body: Text('Branded workspace'))));
+    await tester.pumpAndSettle();
+    expect(
+        Theme.of(tester.element(find.text('Branded workspace'))).primaryColor,
+        StoreBranding.color('#00796B'));
+    final invoiceA = InvoiceBranding.capture();
+    PlatformRuntime.onEditBranding!();
+    await tester.pumpAndSettle();
+    expect(find.byType(BrandingEditor), findsOneWidget);
+    await tester.enterText(
+        find.widgetWithText(TextFormField, 'اسم المحل'), 'New store A name');
+    await tester.enterText(
+        find.widgetWithText(TextFormField, 'اللون الأساسي'), '#154C79');
+    await tester.scrollUntilVisible(find.text('حفظ'), 300,
+        scrollable: find.byWidgetPredicate((widget) =>
+            widget is Scrollable &&
+            widget.axisDirection == AxisDirection.down));
+    await tester.tap(find.text('حفظ'));
+    await tester.pumpAndSettle();
+    expect(fixture.session.branding!.name, 'New store A name');
+    expect(find.byType(BrandingEditor), findsNothing);
+    expect(
+        Theme.of(tester.element(find.text('Branded workspace'))).primaryColor,
+        StoreBranding.color('#154C79'));
+    await tester.runAsync(() => fixture.enter('b'));
+    await tester.pumpAndSettle();
+    expect(
+        Theme.of(tester.element(find.text('Branded workspace'))).primaryColor,
+        StoreBranding.color('#AD1457'));
+    expect(PlatformRuntime.canEditBranding, isFalse);
+    expect(invoiceA.title('Doctor Bike'), 'Store a');
+    expect(InvoiceBranding.capture().title('Doctor Bike'), 'Store b');
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    fixture.dispose();
+    PlatformRuntime.environment = null;
+    Get.reset();
   });
 
   testWidgets('invalid login uses the original error dialog and keeps the form',

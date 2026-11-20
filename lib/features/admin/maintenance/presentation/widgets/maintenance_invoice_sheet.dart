@@ -2,6 +2,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import '../../../../../branding/invoice_branding.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:get/get.dart';
@@ -493,20 +494,11 @@ class MaintenanceInvoicePdfBuilder {
   ) =>
       _PdfAmount(value, _currency(invoice));
 
-  static Future<pw.MemoryImage?> _logo() async {
-    try {
-      final data =
-          await rootBundle.load('assets/images/purchase_invoice_logo.jpg');
-      return pw.MemoryImage(data.buffer.asUint8List());
-    } catch (_) {
-      return null;
-    }
-  }
-
   static Future<Uint8List> build(MaintenanceInvoiceModel invoice) async {
+    final branding = InvoiceBranding.capture();
     final regular = await _regular();
     final bold = await _bold();
-    final logo = await _logo();
+    final logo = await branding.logo('assets/images/purchase_invoice_logo.jpg');
     final productRows = invoice.items
         .asMap()
         .entries
@@ -535,7 +527,8 @@ class MaintenanceInvoicePdfBuilder {
           ),
         ),
         build: (_) => [
-          _purchaseHeader(invoice: invoice, logo: logo, bold: bold),
+          _purchaseHeader(
+              invoice: invoice, logo: logo, bold: bold, branding: branding),
           pw.Container(
             margin: const pw.EdgeInsets.only(top: 10, bottom: 10),
             height: 1.3,
@@ -650,7 +643,7 @@ class MaintenanceInvoicePdfBuilder {
           ],
           pw.SizedBox(height: 12),
           _purchaseTotals(invoice: invoice, bold: bold),
-          _purchaseFooter(),
+          _purchaseFooter(branding),
         ],
       ),
     );
@@ -672,6 +665,7 @@ class MaintenanceInvoicePdfBuilder {
     required MaintenanceInvoiceModel invoice,
     required pw.MemoryImage? logo,
     required pw.Font bold,
+    required InvoiceBranding branding,
   }) {
     return pw.Directionality(
       textDirection: pw.TextDirection.ltr,
@@ -713,7 +707,7 @@ class MaintenanceInvoicePdfBuilder {
             child: pw.Align(
               alignment: pw.Alignment.centerRight,
               child: pw.Text(
-                'دكتور بايك - فاتورة صيانة',
+                '${branding.title('دكتور بايك')} - فاتورة صيانة',
                 textDirection: pw.TextDirection.rtl,
                 textAlign: pw.TextAlign.right,
                 style: pw.TextStyle(
@@ -1019,7 +1013,7 @@ class MaintenanceInvoicePdfBuilder {
     );
   }
 
-  static pw.Widget _purchaseFooter() {
+  static pw.Widget _purchaseFooter(InvoiceBranding branding) {
     return pw.Container(
       margin: const pw.EdgeInsets.only(top: 14),
       padding: const pw.EdgeInsets.only(top: 8),
@@ -1038,7 +1032,7 @@ class MaintenanceInvoicePdfBuilder {
             pw.SizedBox(width: 8),
             pw.Expanded(
               child: pw.Text(
-                'هذه نسخة مطبوعة من فاتورة صيانة من نظام دكتور بايك تم إنشاؤها بتاريخ',
+                'هذه نسخة مطبوعة من فاتورة صيانة من نظام ${branding.title('دكتور بايك')} تم إنشاؤها بتاريخ',
                 textDirection: pw.TextDirection.rtl,
                 textAlign: pw.TextAlign.right,
                 style: pw.TextStyle(fontSize: 9, color: _mutedColor),

@@ -3,6 +3,7 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 
 import '../../../../../core/services/theme_service.dart';
 import 'dashboard_design_tokens.dart';
+import '../../../../../branding/store_branding.dart';
 
 class DashboardSectionHeader extends StatelessWidget {
   const DashboardSectionHeader({
@@ -24,7 +25,7 @@ class DashboardSectionHeader extends StatelessWidget {
         Icon(
           icon,
           size: 20.sp,
-          color: DashboardDesignTokens.primary,
+          color: BrandingScope.accent(context, DashboardDesignTokens.primary),
         ),
         SizedBox(width: 7.w),
         Expanded(

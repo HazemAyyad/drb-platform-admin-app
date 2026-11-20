@@ -9,6 +9,7 @@ import 'package:printing/printing.dart';
 import '../../../../../core/helpers/show_net_image.dart';
 import '../../data/models/bills_models/bills_details_model.dart';
 import 'purchase_status_labels.dart';
+import '../../../../../branding/invoice_branding.dart';
 
 /// Builds purchase invoices with the same local pdf/printing mechanism and
 /// visual language used by the sales invoice.
@@ -30,16 +31,6 @@ class PurchaseInvoicePdfBuilder {
       'assets/fonts/Almarai/Almarai-Bold.ttf',
     );
     return pw.Font.ttf(data);
-  }
-
-  static Future<pw.MemoryImage?> _logo() async {
-    try {
-      final data =
-          await rootBundle.load('assets/images/purchase_invoice_logo.jpg');
-      return pw.MemoryImage(data.buffer.asUint8List());
-    } catch (_) {
-      return null;
-    }
   }
 
   static String _money(dynamic value) {
@@ -94,9 +85,10 @@ class PurchaseInvoicePdfBuilder {
     BillDetailsModel invoice, {
     bool includeProductImages = false,
   }) async {
+    final branding = InvoiceBranding.capture();
     final regular = await _regular();
     final bold = await _bold();
-    final logo = await _logo();
+    final logo = await branding.logo('assets/images/purchase_invoice_logo.jpg');
     final images = <int, pw.ImageProvider?>{};
     if (includeProductImages) {
       await Future.wait(
@@ -118,6 +110,7 @@ class PurchaseInvoicePdfBuilder {
             invoice: invoice,
             logo: logo,
             bold: bold,
+            branding: branding,
           ),
           pw.Container(
             margin: const pw.EdgeInsets.only(top: 8, bottom: 10),
@@ -186,6 +179,7 @@ class PurchaseInvoicePdfBuilder {
     required BillDetailsModel invoice,
     required pw.MemoryImage? logo,
     required pw.Font bold,
+    required InvoiceBranding branding,
   }) {
     final qrPayload = [
       'purchase-invoice:${invoice.billId}',
@@ -235,13 +229,13 @@ class PurchaseInvoicePdfBuilder {
             child: pw.Align(
               alignment: pw.Alignment.centerRight,
               child: pw.Text(
-                'دكتور بايك - فاتورة مشتريات',
+                '${branding.title('دكتور بايك')} - فاتورة مشتريات',
                 textDirection: pw.TextDirection.rtl,
                 textAlign: pw.TextAlign.right,
                 style: pw.TextStyle(
                   font: bold,
                   fontSize: 21,
-                  color: _brandColor,
+                  color: branding.color(_brandColor),
                 ),
               ),
             ),

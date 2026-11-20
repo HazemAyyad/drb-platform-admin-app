@@ -3,6 +3,7 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 
 import '../../../core/services/theme_service.dart';
 import '../../../core/utils/app_colors.dart';
+import '../../../branding/store_branding.dart';
 
 class BuildNavItem extends StatelessWidget {
   const BuildNavItem({
@@ -26,7 +27,8 @@ class BuildNavItem extends StatelessWidget {
     final iconSize = 22.w;
     final isDark = ThemeService.isDark.value;
     final iconColor = isSelected
-        ? (isDark ? const Color(0xFFC7C2FF) : AppColors.operationalPurple)
+        ? BrandingScope.accent(context,
+            isDark ? const Color(0xFFC7C2FF) : AppColors.operationalPurple)
         : (isDark ? const Color(0xFFE4E4EC) : const Color(0xFF667085));
 
     return Expanded(
@@ -42,7 +44,8 @@ class BuildNavItem extends StatelessWidget {
               curve: Curves.easeOut,
               decoration: BoxDecoration(
                 color: isSelected
-                    ? AppColors.operationalPurple.withValues(
+                    ? BrandingScope.accent(context, AppColors.operationalPurple)
+                        .withValues(
                         alpha: isDark ? .28 : .10,
                       )
                     : Colors.transparent,

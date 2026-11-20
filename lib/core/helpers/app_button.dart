@@ -3,6 +3,7 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:get/get.dart';
 
 import '../utils/app_colors.dart';
+import '../../branding/store_branding.dart';
 
 class AppButton extends StatelessWidget {
   const AppButton({
@@ -48,6 +49,9 @@ class AppButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final branded =
+        BrandingScope.of(context)?.customized == true && color == null;
+    final foreground = branded ? Theme.of(context).colorScheme.onPrimary : null;
     buttonBuilder() {
       final loading = isLoading?.value ?? false;
 
@@ -64,7 +68,12 @@ class AppButton extends StatelessWidget {
               color: borderColor ?? Colors.transparent,
               width: borderWidth ?? 0,
             ),
-            color: loading ? Colors.grey : (color ?? getButtonTheme()),
+            color: loading
+                ? Colors.grey
+                : (color ??
+                    (branded
+                        ? Theme.of(context).colorScheme.primary
+                        : getButtonTheme())),
             borderRadius: borderRadius ?? BorderRadius.circular(11.r),
           ),
           child: Container(
@@ -83,7 +92,9 @@ class AppButton extends StatelessWidget {
                     width: 22.w,
                     child: const CircularProgressIndicator(strokeWidth: 3),
                   )
-                : _buildContent(context),
+                : DefaultTextStyle.merge(
+                    style: TextStyle(color: foreground),
+                    child: _buildContent(context, foreground)),
           ),
         ),
       );
@@ -96,7 +107,7 @@ class AppButton extends StatelessWidget {
         : button;
   }
 
-  Widget _buildContent(BuildContext context) {
+  Widget _buildContent(BuildContext context, Color? foreground) {
     if (widget != null) {
       return Row(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -106,12 +117,18 @@ class AppButton extends StatelessWidget {
           Flexible(
             child: Text(
               text.tr,
-              style: textStyle ??
-                  Theme.of(context).textTheme.bodyMedium!.copyWith(
-                        color: textColor ?? AppColors.whiteColor,
-                        fontSize: size ?? 16.sp,
-                        fontWeight: fontWeight ?? FontWeight.w700,
-                      ),
+              style: foreground != null
+                  ? (textStyle ?? Theme.of(context).textTheme.bodyMedium!)
+                      .copyWith(
+                          color: foreground,
+                          fontSize: size ?? textStyle?.fontSize ?? 16.sp,
+                          fontWeight: fontWeight ?? FontWeight.w700)
+                  : textStyle ??
+                      Theme.of(context).textTheme.bodyMedium!.copyWith(
+                            color: textColor ?? AppColors.whiteColor,
+                            fontSize: size ?? 16.sp,
+                            fontWeight: fontWeight ?? FontWeight.w700,
+                          ),
             ),
           ),
           if (!isRtl) widget!,
@@ -120,12 +137,17 @@ class AppButton extends StatelessWidget {
     } else {
       return Text(
         text.tr,
-        style: textStyle ??
-            Theme.of(context).textTheme.bodyMedium!.copyWith(
-                  color: textColor ?? AppColors.whiteColor,
-                  fontSize: size ?? 16.sp,
-                  fontWeight: fontWeight ?? FontWeight.w700,
-                ),
+        style: foreground != null
+            ? (textStyle ?? Theme.of(context).textTheme.bodyMedium!).copyWith(
+                color: foreground,
+                fontSize: size ?? textStyle?.fontSize ?? 16.sp,
+                fontWeight: fontWeight ?? FontWeight.w700)
+            : textStyle ??
+                Theme.of(context).textTheme.bodyMedium!.copyWith(
+                      color: textColor ?? AppColors.whiteColor,
+                      fontSize: size ?? 16.sp,
+                      fontWeight: fontWeight ?? FontWeight.w700,
+                    ),
       );
     }
   }

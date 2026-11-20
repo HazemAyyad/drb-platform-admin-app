@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:get/get.dart';
 import '../../../../../platform/tenant_scope.dart';
+import '../../../../../branding/store_branding.dart';
 
 import '../../../../../core/services/theme_service.dart';
 import '../../../../../core/utils/app_colors.dart';
@@ -23,18 +24,22 @@ class BuildProfileSidebar extends GetView<ProfileController> {
       children: [
         SizedBox(height: 82.h),
         // شعار التطبيق
-        Image.asset(
-          ThemeService.isDark.value
-              ? AssetsManager.logoNoNameDark
-              : AssetsManager.logoNoNameWhite,
-          width: 100.w,
-          height: 72.h,
-          errorBuilder: (context, error, stackTrace) => const Icon(
-            Icons.electric_scooter,
-            size: 80,
-            color: AppColors.primaryColor,
-          ),
-        ),
+        StoreBrandLogo(
+            branding: BrandingScope.of(context),
+            width: 100.w,
+            height: 72.h,
+            fallback: Image.asset(
+              ThemeService.isDark.value
+                  ? AssetsManager.logoNoNameDark
+                  : AssetsManager.logoNoNameWhite,
+              width: 100.w,
+              height: 72.h,
+              errorBuilder: (context, error, stackTrace) => const Icon(
+                Icons.electric_scooter,
+                size: 80,
+                color: AppColors.primaryColor,
+              ),
+            )),
         SizedBox(height: 30.h),
         Text(
           'profile'.tr,
@@ -49,6 +54,11 @@ class BuildProfileSidebar extends GetView<ProfileController> {
         SizedBox(height: 30.h),
 
         // قائمة الخيارات
+        if (PlatformRuntime.canEditBranding)
+          BuildSidebarItem(
+              title: 'هوية المحل',
+              icon: Icons.palette_outlined,
+              route: () => PlatformRuntime.onEditBranding?.call()),
         if (PlatformRuntime.installed)
           BuildSidebarItem(
             title: 'تبديل المحل',

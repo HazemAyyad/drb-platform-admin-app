@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'central_session_store.dart';
 import 'platform_environment.dart';
 import 'tenant_scope.dart';
+import '../branding/store_branding.dart';
 
 enum PlatformStage {
   restoring,
@@ -18,7 +19,8 @@ class StoreChoice {
   StoreChoice(this.data);
   final Map<String, dynamic> data;
   String get id => data['id'].toString();
-  String get name => data['name']?.toString() ?? 'محل';
+  String get name =>
+      (data['display_name'] ?? data['name'])?.toString() ?? 'محل';
   String get role => data['role']?.toString() ?? '';
   String get roleLabel =>
       const {
@@ -48,6 +50,7 @@ class PlatformSession extends ChangeNotifier {
       required this.storage,
       required this.resetLocalState,
       this.prepareLocalSession,
+      this.brandingCache,
       Dio? identityClient,
       Dio Function()? tenantFactory})
       : identity = identityClient ?? Dio(),
@@ -79,6 +82,8 @@ class PlatformSession extends ChangeNotifier {
   final CentralSessionStore storage;
   final Future<void> Function() resetLocalState;
   final Future<void> Function()? prepareLocalSession;
+  final BrandingCache? brandingCache;
+  StoreBranding? branding;
   final Dio identity;
   final Dio Function() _tenantFactory;
   Dio? tenant;
@@ -114,6 +119,7 @@ class PlatformSession extends ChangeNotifier {
   }
 
   Future<void> restore() => _action(() async {
+        branding = brandingCache?.last;
         _centralToken = await storage.read();
         PlatformRuntime.rememberLogin = _centralToken != null;
         if (_centralToken == null) {
@@ -148,11 +154,18 @@ class PlatformSession extends ChangeNotifier {
 
   Future<void> reloadStores() => _action(() => _loadStores());
   Future<void> _loadStores({bool autoSelect = false}) async {
+    // A cold offline restore may retain only the central token. Recover the
+    // central identity before allowing a store selection once connectivity returns.
+    if (account == null) {
+      final me = await _central('GET', 'me');
+      account = Map<String, dynamic>.from(me['user'] as Map);
+    }
     final data = await _central('GET', 'stores');
     stores = (data['stores'] as List)
         .map((s) => StoreChoice(Map<String, dynamic>.from(s as Map)))
         .toList();
     stage = PlatformStage.stores;
+    branding = null; // The central picker has no selected store identity.
     if (autoSelect && stores.length == 1 && stores.single.available) {
       await _enter(stores.single);
     }
@@ -168,9 +181,12 @@ class PlatformSession extends ChangeNotifier {
     stage = PlatformStage.changing;
     await _clearTenant();
     selected = store;
+    branding = brandingCache?.forStore(store.id);
     notifyListeners();
     final data = await _central('POST', 'stores/${store.id}/switch');
-    await _central('GET', 'stores/${store.id}/bootstrap');
+    final bootstrap = await _central('GET', 'stores/${store.id}/bootstrap');
+    branding = StoreBranding.parse(bootstrap['branding'], storeId: store.id);
+    if (branding != null) await brandingCache?.save(branding!);
     await _attach(
         store.id,
         data['store_token'].toString(),
@@ -195,6 +211,9 @@ class PlatformSession extends ChangeNotifier {
         final data = await _central('POST', 'support-access',
             data: {'store_id': storeId.trim(), 'reason': reason.trim()});
         final support = Map<String, dynamic>.from(data['support'] as Map);
+        branding =
+            StoreBranding.parse(data['branding'], storeId: storeId.trim());
+        if (branding != null) await brandingCache?.save(branding!);
         selected = StoreChoice({
           'id': storeId.trim(),
           'name': 'دعم المحل ${storeId.trim()}',
@@ -239,6 +258,9 @@ class PlatformSession extends ChangeNotifier {
     final result = await client.get('app/settings');
     if (!PlatformRuntime.valid(lease)) return;
     localUser = Map<String, dynamic>.from(profile.data as Map);
+    PlatformRuntime.branding = branding;
+    PlatformRuntime.canEditBranding =
+        selected?.role == 'owner' && support == null;
     PlatformRuntime.userPayload = localUser;
     settings = Map<String, dynamic>.from(result.data as Map);
     await prepareLocalSession?.call();
@@ -317,6 +339,7 @@ class PlatformSession extends ChangeNotifier {
     tenant = null;
     localUser = null;
     settings = null;
+    branding = null;
     notifyListeners();
     try {
       await resetLocalState();
@@ -342,7 +365,11 @@ class PlatformSession extends ChangeNotifier {
           : null;
       if (stage == PlatformStage.active &&
           PlatformRuntime.valid(PlatformRuntime.lease)) {
-        message = 'تعذر تنفيذ الإجراء. تحقق من الصلاحية والاتصال.';
+        message = code == 'branding_version_conflict'
+            ? 'تغيرت هوية المحل من جلسة أخرى. حدّث الهوية قبل إعادة الحفظ.'
+            : error.response?.statusCode == 422
+                ? 'تعذر حفظ الإعدادات. تحقق من حجم الشعار والألوان.'
+                : 'تعذر تنفيذ الإجراء. تحقق من الصلاحية والاتصال.';
         return;
       }
       if (error.response?.statusCode == 401 &&
@@ -359,6 +386,11 @@ class PlatformSession extends ChangeNotifier {
       stage = _centralToken == null
           ? PlatformStage.signedOut
           : PlatformStage.unavailable;
+      if (stage == PlatformStage.unavailable) {
+        branding = selected == null
+            ? brandingCache?.last
+            : brandingCache?.forStore(selected!.id);
+      }
       message = error.response?.statusCode == 401
           ? 'تحقق من بيانات الدخول أو سجل الدخول من جديد.'
           : error.response?.statusCode == 403
@@ -373,12 +405,51 @@ class PlatformSession extends ChangeNotifier {
       stage = _centralToken == null
           ? PlatformStage.signedOut
           : PlatformStage.unavailable;
+      if (stage == PlatformStage.unavailable) {
+        branding = selected == null
+            ? brandingCache?.last
+            : brandingCache?.forStore(selected!.id);
+      }
       message = 'تعذر إكمال العملية بأمان. حاول مجددًا.';
     } finally {
       _busy = false;
       notifyListeners();
     }
   }
+
+  Future<bool> saveBranding(Map<String, dynamic> data) async {
+    final lease = PlatformRuntime.lease;
+    if (!ready || !PlatformRuntime.canEditBranding || lease == null)
+      return false;
+    var saved = false;
+    await _action(() async {
+      final result = await _central('PATCH', 'stores/${lease.storeId}/branding',
+          data: data);
+      if (!PlatformRuntime.valid(lease)) return;
+      final next =
+          StoreBranding.parse(result['branding'], storeId: lease.storeId);
+      if (next == null) throw const FormatException('invalid_branding');
+      branding = next;
+      PlatformRuntime.branding = next;
+      await brandingCache?.save(next);
+      saved = PlatformRuntime.valid(lease);
+    });
+    return saved;
+  }
+
+  Future<void> reloadBranding() => _action(() async {
+        final lease = PlatformRuntime.lease;
+        if (!ready || lease == null) return;
+        final response =
+            await _central('GET', 'stores/${lease.storeId}/branding');
+        if (!PlatformRuntime.valid(lease)) return;
+        final next =
+            StoreBranding.parse(response['branding'], storeId: lease.storeId);
+        if (next == null) throw const FormatException('invalid_branding');
+        branding = next;
+        PlatformRuntime.branding = next;
+        await brandingCache?.save(next);
+      });
 
   @override
   void dispose() {

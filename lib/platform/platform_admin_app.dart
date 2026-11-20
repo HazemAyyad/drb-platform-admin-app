@@ -22,6 +22,8 @@ import '../routes/app_pages.dart';
 import '../routes/app_routes.dart';
 import 'platform_session.dart';
 import 'tenant_scope.dart';
+import '../branding/store_branding.dart';
+import '../branding/branding_editor.dart';
 
 /// Adds platform identity around the existing Doctor Bike UI; the original
 /// login, theme, dashboard, bottom navigation and business pages are reused.
@@ -38,6 +40,15 @@ class PlatformAdminApp extends StatelessWidget {
       animation: session,
       builder: (_, __) {
         final key = '${PlatformRuntime.epoch}-${session.stage.name}';
+        PlatformRuntime.onEditBranding = () async {
+          if (session.ready && PlatformRuntime.canEditBranding) {
+            await Get.to(() => BrandingEditor(session: session));
+          }
+        };
+        final visualBranding =
+            session.ready || session.stage == PlatformStage.unavailable
+                ? session.branding
+                : null;
         final view = View.of(context);
         final logical = view.physicalSize / view.devicePixelRatio;
         return ScreenUtilInit(
@@ -59,8 +70,10 @@ class PlatformAdminApp extends StatelessWidget {
                   translations: Translation(),
                   localizationsDelegates: GlobalMaterialLocalizations.delegates,
                   supportedLocales: const [Locale('ar'), Locale('en')],
-                  theme: AppThemes.lightTheme,
-                  darkTheme: AppThemes.darkTheme,
+                  theme:
+                      BrandingTheme.apply(AppThemes.lightTheme, visualBranding),
+                  darkTheme:
+                      BrandingTheme.apply(AppThemes.darkTheme, visualBranding),
                   themeMode: ThemeService.instance.themeMode,
                   defaultTransition: Transition.noTransition,
                   transitionDuration: Duration.zero,
@@ -103,53 +116,71 @@ class PlatformAdminApp extends StatelessWidget {
                         data: MediaQuery.of(context).copyWith(
                             accessibleNavigation: true,
                             disableAnimations: true),
-                        child: _PlatformNotice(
-                            session: session,
-                            child: Column(children: [
-                              if (session.ready && session.isSupport)
-                                Material(
-                                    color: session.isSupport
-                                        ? const Color(0xfffff3cd)
-                                        : AppThemes
-                                            .lightTheme.scaffoldBackgroundColor,
-                                    child: SafeArea(
-                                        bottom: false,
-                                        child: Padding(
-                                            padding: const EdgeInsets.symmetric(
-                                                horizontal: 12, vertical: 6),
-                                            child: Row(children: [
-                                              Expanded(
-                                                  child: Text(session.isSupport
-                                                      ? '${session.readOnly ? 'جلسة دعم — للقراءة فقط' : 'جلسة دعم — التعديل مفعل'}\n${session.selected?.name ?? ''}'
-                                                      : '${session.selected?.name ?? ''} · ${session.selected?.roleLabel ?? ''}')),
-                                              TextButton(
-                                                  onPressed: session.busy
-                                                      ? null
-                                                      : session.chooseAnother,
-                                                  child: Text(session.isSupport
-                                                      ? 'إنهاء الدعم'
-                                                      : 'تبديل المحل')),
-                                              if (session.readOnly &&
-                                                  session.account?[
-                                                          'can_write_support'] ==
-                                                      true)
-                                                TextButton(
-                                                    onPressed: session.busy
-                                                        ? null
-                                                        : () => _confirmSupportWrite(
-                                                            Get.overlayContext!,
-                                                            session),
-                                                    child: const Text(
-                                                        'تفعيل التعديل')),
-                                              IconButton(
-                                                  onPressed: session.busy
-                                                      ? null
-                                                      : session.logout,
-                                                  icon:
-                                                      const Icon(Icons.logout))
-                                            ])))),
-                              Expanded(child: child ?? const SizedBox()),
-                            ])));
+                        child: Theme(
+                            data: BrandingTheme.apply(
+                                Theme.of(context).brightness == Brightness.dark
+                                    ? AppThemes.darkTheme
+                                    : AppThemes.lightTheme,
+                                visualBranding),
+                            child: BrandingScope(
+                                branding: visualBranding,
+                                child: _PlatformNotice(
+                                    session: session,
+                                    child: Column(children: [
+                                      if (session.ready && session.isSupport)
+                                        Material(
+                                            color: session.isSupport
+                                                ? const Color(0xfffff3cd)
+                                                : AppThemes.lightTheme
+                                                    .scaffoldBackgroundColor,
+                                            child: SafeArea(
+                                                bottom: false,
+                                                child: Padding(
+                                                    padding: const EdgeInsets
+                                                        .symmetric(
+                                                        horizontal: 12,
+                                                        vertical: 6),
+                                                    child: Row(children: [
+                                                      Expanded(
+                                                          child: Text(session
+                                                                  .isSupport
+                                                              ? '${session.readOnly ? 'جلسة دعم — للقراءة فقط' : 'جلسة دعم — التعديل مفعل'}\n${session.selected?.name ?? ''}'
+                                                              : '${session.selected?.name ?? ''} · ${session.selected?.roleLabel ?? ''}')),
+                                                      TextButton(
+                                                          onPressed: session
+                                                                  .busy
+                                                              ? null
+                                                              : session
+                                                                  .chooseAnother,
+                                                          child: Text(session
+                                                                  .isSupport
+                                                              ? 'إنهاء الدعم'
+                                                              : 'تبديل المحل')),
+                                                      if (session.readOnly &&
+                                                          session.account?[
+                                                                  'can_write_support'] ==
+                                                              true)
+                                                        TextButton(
+                                                            onPressed: session
+                                                                    .busy
+                                                                ? null
+                                                                : () => _confirmSupportWrite(
+                                                                    Get
+                                                                        .overlayContext!,
+                                                                    session),
+                                                            child: const Text(
+                                                                'تفعيل التعديل')),
+                                                      IconButton(
+                                                          onPressed: session
+                                                                  .busy
+                                                              ? null
+                                                              : session.logout,
+                                                          icon: const Icon(
+                                                              Icons.logout))
+                                                    ])))),
+                                      Expanded(
+                                          child: child ?? const SizedBox()),
+                                    ])))));
                   },
                 ));
       });
@@ -269,8 +300,20 @@ class _StoreGateState extends State<_StoreGate> {
             child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 650),
                 child: ListView(padding: const EdgeInsets.all(24), children: [
-                  const Center(child: AppLogo()),
+                  Center(
+                      child: StoreBrandLogo(
+                          branding: s.stage == PlatformStage.unavailable
+                              ? s.branding
+                              : null,
+                          width: 191,
+                          height: 137,
+                          fallback: const AppLogo())),
                   const SizedBox(height: 24),
+                  if (s.stage == PlatformStage.unavailable &&
+                      s.branding?.customized == true)
+                    Text(s.branding!.name,
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.titleMedium),
                   if (s.busy ||
                       s.stage == PlatformStage.restoring ||
                       s.stage == PlatformStage.changing)

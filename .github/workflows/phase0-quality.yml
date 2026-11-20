@@ -32,6 +32,6 @@ jobs:
           cache: true
       - run: flutter pub get --enforce-lockfile
       - name: Scoped session and workspace isolation
-        run: flutter test --no-pub test/platform --reporter expanded --concurrency=1
+        run: flutter test --no-pub test/branding test/platform --reporter expanded --concurrency=1
       - name: Analyze platform implementation
-        run: flutter analyze --no-pub --no-fatal-infos lib/platform lib/main.dart test/platform
+        run: flutter analyze --no-pub --no-fatal-infos lib/branding lib/platform lib/main.dart test/branding test/platform

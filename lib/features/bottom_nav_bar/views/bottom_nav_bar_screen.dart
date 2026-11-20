@@ -6,6 +6,7 @@ import '../../../core/services/initial_bindings.dart';
 import '../../admin/admin_dashbord/presentation/widgets/dashboard_design_tokens.dart';
 import '../controllers/bottom_nav_bar_controller.dart';
 import '../widgets/custom_bottom_nav_bar.dart';
+import '../../../branding/store_branding.dart';
 
 class BottomNavBarScreen extends StatelessWidget {
   const BottomNavBarScreen({Key? key}) : super(key: key);
@@ -37,7 +38,8 @@ class BottomNavBarScreen extends StatelessWidget {
                   sizeAnimation: dashboardController.opacityAnimation,
                   addList: dashboardController.visibleAdminAddList,
                   useGrid: true,
-                  backgroundColor: DashboardDesignTokens.primary,
+                  backgroundColor: BrandingScope.accent(
+                      context, DashboardDesignTokens.primary),
                   compact: true,
                   centered: true,
                   overlayOnly: true,
@@ -55,7 +57,8 @@ class BottomNavBarScreen extends StatelessWidget {
                 sizeAnimation: dashboardController.opacityAnimation,
                 addList: dashboardController.visibleAdminAddList,
                 useGrid: true,
-                backgroundColor: DashboardDesignTokens.primary,
+                backgroundColor: BrandingScope.accent(
+                    context, DashboardDesignTokens.primary),
                 compact: true,
                 centered: true,
               ),

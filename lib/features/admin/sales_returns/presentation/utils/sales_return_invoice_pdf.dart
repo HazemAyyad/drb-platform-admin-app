@@ -7,6 +7,7 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 
 import '../../../../../core/helpers/show_net_image.dart';
+import '../../../../../branding/invoice_branding.dart';
 import '../../data/sales_return_models.dart';
 
 class SalesReturnInvoicePdf {
@@ -18,17 +19,14 @@ class SalesReturnInvoicePdf {
   }
 
   static Future<Uint8List> build(SalesReturnRecord record) async {
+    final branding = InvoiceBranding.capture();
     final regularData =
         await rootBundle.load('assets/fonts/Almarai/Almarai-Regular.ttf');
     final boldData =
         await rootBundle.load('assets/fonts/Almarai/Almarai-Bold.ttf');
     final regular = pw.Font.ttf(regularData);
     final bold = pw.Font.ttf(boldData);
-    pw.MemoryImage? logo;
-    try {
-      final data = await rootBundle.load('assets/images/dark_Logo.png');
-      logo = pw.MemoryImage(data.buffer.asUint8List());
-    } catch (_) {}
+    final logo = await branding.logo('assets/images/dark_Logo.png');
 
     final itemRows = <List<dynamic>>[];
     for (var index = 0; index < record.items.length; index++) {
@@ -78,11 +76,11 @@ class SalesReturnInvoicePdf {
           pw.Row(children: [
             pw.Expanded(
               child: pw.Text(
-                'دكتور بايك - فاتورة مرتجع مبيعات',
+                '${branding.title('دكتور بايك')} - فاتورة مرتجع مبيعات',
                 style: pw.TextStyle(
                   font: bold,
                   fontSize: 20,
-                  color: PdfColors.deepPurple600,
+                  color: branding.color(PdfColors.deepPurple600),
                 ),
               ),
             ),

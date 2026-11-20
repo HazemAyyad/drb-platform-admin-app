@@ -4,6 +4,7 @@ import 'package:get/get.dart';
 
 import '../../../../../core/services/theme_service.dart';
 import '../../../../../core/utils/app_colors.dart';
+import '../../../../../branding/store_branding.dart';
 
 class BuildSidebarItem extends StatelessWidget {
   const BuildSidebarItem({
@@ -31,8 +32,9 @@ class BuildSidebarItem extends StatelessWidget {
                 Icon(
                   icon,
                   color: ThemeService.isDark.value
-                      ? AppColors.primaryColor
-                      : AppColors.secondaryColor,
+                      ? BrandingScope.accent(context, AppColors.primaryColor)
+                      : BrandingScope.secondary(
+                          context, AppColors.secondaryColor),
                   size: 25.sp,
                 ),
                 SizedBox(width: 8.w),

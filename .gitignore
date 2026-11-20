@@ -82,3 +82,4 @@ build/
 **/test/**/failures/
 # Local phase 6 reports and test artifacts
 .phase6/
+.phase7/

@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import 'platform_environment.dart';
+import '../branding/store_branding.dart';
 
 class TenantLease {
   TenantLease(
@@ -23,6 +24,9 @@ class PlatformRuntime {
   static TenantLease? lease;
   static int epoch = 0;
   static Map<String, dynamic>? userPayload;
+  static StoreBranding? branding;
+  static bool canEditBranding = false;
+  static Future<void> Function()? onEditBranding;
   static final Map<String, Object> _scopedValues = {};
   static T scoped<T extends Object>(String key, T Function() create) =>
       _scopedValues.putIfAbsent(key, create) as T;
@@ -40,6 +44,8 @@ class PlatformRuntime {
     lease?.cancellation.cancel('store_context_changed');
     lease = null;
     userPayload = null;
+    branding = null;
+    canEditBranding = false;
     _scopedValues.clear();
     epoch++;
   }
