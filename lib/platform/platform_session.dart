@@ -127,7 +127,10 @@ class PlatformSession extends ChangeNotifier {
 
   Future<void> login(String email, String password, {bool remember = false}) =>
       _action(() async {
-        await _clearTenant();
+        // A rejected central login must keep the original login form intact.
+        if (stage != PlatformStage.signedOut || PlatformRuntime.lease != null) {
+          await _clearTenant();
+        }
         await storage.clear();
         _centralToken = null;
         final data = await _central('POST', 'auth/login',
@@ -350,7 +353,9 @@ class PlatformSession extends ChangeNotifier {
         account = null;
         await storage.clear();
       }
-      await _clearTenant(requirePurge: false);
+      if (stage != PlatformStage.signedOut || PlatformRuntime.lease != null) {
+        await _clearTenant(requirePurge: false);
+      }
       stage = _centralToken == null
           ? PlatformStage.signedOut
           : PlatformStage.unavailable;
@@ -362,7 +367,9 @@ class PlatformSession extends ChangeNotifier {
                   ? 'المحل مشغول بعملية أخرى. حاول مجددًا.'
                   : 'تعذر الاتصال بالمنصة. حاول مجددًا.';
     } catch (_) {
-      await _clearTenant(requirePurge: false);
+      if (stage != PlatformStage.signedOut || PlatformRuntime.lease != null) {
+        await _clearTenant(requirePurge: false);
+      }
       stage = _centralToken == null
           ? PlatformStage.signedOut
           : PlatformStage.unavailable;

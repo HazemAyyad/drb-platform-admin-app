@@ -21,4 +21,6 @@ flutter run --dart-define=RETAIL_PLATFORM_URL=http://10.0.2.2:8757/ --dart-defin
 
 Android Debug يسمح HTTP المحلي بالتعريف الصريح؛ Release يمنع cleartext. APK يستخدم `com.retailplatform.admin`، ولا يستبدل Doctor Bike. معرفات iOS/desktop الموروثة ليست معتمدة للتثبيت في هذه المرحلة؛ توقيع Release يحتاج مفاتيح مستقلة.
 
+للهاتف الفعلي عبر USB: استخدم `adb reverse tcp:8757 tcp:8757` وابنِ بعنوان `http://127.0.0.1:8757/` بدل عنوان المحاكي. نجحت تجربة الدخول والتبديل بين محلين على Android13، وثبتت النسخة إلى جانب Doctor Bike الأصلي. رسائل الخطأ تستخدم نافذة Doctor Bike الأصلية؛ فشل الدخول لا يزحزح الفورم أو يمسح حقوله. [تفاصيل فحص الهاتف](docs/PHASE6_DEVICE_CHECK_AR.md).
+
 [تقرير المرحلة6 والاختبارات](docs/PHASE6_REPORT_AR.md). مرجع الباكند: `C:/laragon/www/retail-platform-backend/architecture/PHASE5_REPORT_AR.md`.

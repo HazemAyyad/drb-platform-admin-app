@@ -7,6 +7,7 @@ import '../core/services/languague_service.dart';
 import '../core/services/translations_service.dart';
 import '../core/theme/themes.dart';
 import '../core/helpers/auth_logo.dart';
+import '../core/helpers/helpers.dart';
 import '../core/services/final_classes.dart';
 import '../core/services/theme_service.dart';
 import '../core/utils/app_colors.dart';
@@ -102,59 +103,53 @@ class PlatformAdminApp extends StatelessWidget {
                         data: MediaQuery.of(context).copyWith(
                             accessibleNavigation: true,
                             disableAnimations: true),
-                        child: Column(children: [
-                          if (session.ready && session.isSupport)
-                            Material(
-                                color: session.isSupport
-                                    ? const Color(0xfffff3cd)
-                                    : AppThemes
-                                        .lightTheme.scaffoldBackgroundColor,
-                                child: SafeArea(
-                                    bottom: false,
-                                    child: Padding(
-                                        padding: const EdgeInsets.symmetric(
-                                            horizontal: 12, vertical: 6),
-                                        child: Row(children: [
-                                          Expanded(
-                                              child: Text(session.isSupport
-                                                  ? '${session.readOnly ? 'جلسة دعم — للقراءة فقط' : 'جلسة دعم — التعديل مفعل'}\n${session.selected?.name ?? ''}'
-                                                  : '${session.selected?.name ?? ''} · ${session.selected?.roleLabel ?? ''}')),
-                                          TextButton(
-                                              onPressed: session.busy
-                                                  ? null
-                                                  : session.chooseAnother,
-                                              child: Text(session.isSupport
-                                                  ? 'إنهاء الدعم'
-                                                  : 'تبديل المحل')),
-                                          if (session.readOnly &&
-                                              session.account?[
-                                                      'can_write_support'] ==
-                                                  true)
-                                            TextButton(
-                                                onPressed: session.busy
-                                                    ? null
-                                                    : () =>
-                                                        _confirmSupportWrite(
+                        child: _PlatformNotice(
+                            session: session,
+                            child: Column(children: [
+                              if (session.ready && session.isSupport)
+                                Material(
+                                    color: session.isSupport
+                                        ? const Color(0xfffff3cd)
+                                        : AppThemes
+                                            .lightTheme.scaffoldBackgroundColor,
+                                    child: SafeArea(
+                                        bottom: false,
+                                        child: Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 12, vertical: 6),
+                                            child: Row(children: [
+                                              Expanded(
+                                                  child: Text(session.isSupport
+                                                      ? '${session.readOnly ? 'جلسة دعم — للقراءة فقط' : 'جلسة دعم — التعديل مفعل'}\n${session.selected?.name ?? ''}'
+                                                      : '${session.selected?.name ?? ''} · ${session.selected?.roleLabel ?? ''}')),
+                                              TextButton(
+                                                  onPressed: session.busy
+                                                      ? null
+                                                      : session.chooseAnother,
+                                                  child: Text(session.isSupport
+                                                      ? 'إنهاء الدعم'
+                                                      : 'تبديل المحل')),
+                                              if (session.readOnly &&
+                                                  session.account?[
+                                                          'can_write_support'] ==
+                                                      true)
+                                                TextButton(
+                                                    onPressed: session.busy
+                                                        ? null
+                                                        : () => _confirmSupportWrite(
                                                             Get.overlayContext!,
                                                             session),
-                                                child: const Text(
-                                                    'تفعيل التعديل')),
-                                          IconButton(
-                                              onPressed: session.busy
-                                                  ? null
-                                                  : session.logout,
-                                              icon: const Icon(Icons.logout))
-                                        ])))),
-                          if (session.message.isNotEmpty)
-                            Material(
-                                color: const Color(0xfffff3cd),
-                                child: SafeArea(
-                                    bottom: false,
-                                    child: Padding(
-                                        padding: const EdgeInsets.all(8),
-                                        child: Text(session.message)))),
-                          Expanded(child: child ?? const SizedBox()),
-                        ]));
+                                                    child: const Text(
+                                                        'تفعيل التعديل')),
+                                              IconButton(
+                                                  onPressed: session.busy
+                                                      ? null
+                                                      : session.logout,
+                                                  icon:
+                                                      const Icon(Icons.logout))
+                                            ])))),
+                              Expanded(child: child ?? const SizedBox()),
+                            ])));
                   },
                 ));
       });
@@ -186,6 +181,45 @@ class PlatformAdminApp extends StatelessWidget {
     await Future<void>.delayed(const Duration(milliseconds: 300));
     reason.dispose();
     if (confirmed == true) await session.enableSupportWrite(value);
+  }
+}
+
+/// Reuse Doctor Bike's existing blocking error dialog without moving the page.
+/// The callback runs after the new store navigator has mounted.
+class _PlatformNotice extends StatefulWidget {
+  const _PlatformNotice({required this.session, required this.child});
+  final PlatformSession session;
+  final Widget child;
+  @override
+  State<_PlatformNotice> createState() => _PlatformNoticeState();
+}
+
+class _PlatformNoticeState extends State<_PlatformNotice> {
+  String? _shown;
+  void _scheduleNotice() {
+    final message = widget.session.message;
+    if (message.isEmpty) {
+      _shown = null;
+      return;
+    }
+    if (widget.session.busy || message == _shown) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted ||
+          widget.session.busy ||
+          widget.session.message != message ||
+          _shown == message) return;
+      final context = Get.overlayContext;
+      if (context == null) return;
+      _shown = message;
+      Helpers.showCustomDialogError(
+          context: context, title: 'error'.tr, message: message);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    _scheduleNotice();
+    return widget.child;
   }
 }
 

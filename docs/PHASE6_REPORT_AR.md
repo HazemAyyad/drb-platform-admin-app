@@ -32,30 +32,30 @@ applicationId الجديد `com.retailplatform.admin`، والاسم المؤق�
 flutter build apk --debug --no-pub --target-platform android-arm64 --dart-define=RETAIL_PLATFORM_URL=http://10.0.2.2:8757/ --dart-define=RETAIL_ALLOW_LOCAL_HTTP=true
 ```
 
-الناتج `build/app/outputs/flutter-apk/app-debug.apk`، Debug لخادم fixtures محلي وليس عنوان نشر. لم يثبت على هاتف. version1.0.0+67 الموروثة كما هي. Release يمنع cleartext؛ Debug يسمح بالتطوير المحلي مع LOCAL_HTTP صراحة.
+الناتج `build/app/outputs/flutter-apk/app-debug.apk`، Debug لخادم fixtures محلي وليس عنوان نشر. بُني لاحقًا للهاتف الفعلي بعنوان `http://127.0.0.1:8757/` مع `adb reverse tcp:8757 tcp:8757` وثبت مستقلًا إلى جانب Doctor Bike. version1.0.0+67 الموروثة كما هي. Release يمنع cleartext؛ Debug يسمح بالتطوير المحلي مع LOCAL_HTTP صراحة. التفاصيل في [تقرير الهاتف](PHASE6_DEVICE_CHECK_AR.md).
 
 ## التحقق
 
 | الفحص النهائي | النتيجة |
 |---|---|
-| مجموعة المنصة والداشبورد والتنقل | 20 ناجحة، واختبار HTTP متجاوز افتراضيًا |
+| المجموعة النهائية: المنصة والـHTTP الفعلي والداشبورد والتنقل | 22 ناجحة، دون تجاوز في التشغيل النهائي |
 | HTTP الفعلي منفصلًا | ناجح، بما فيه UserData parser |
 | تحليل ملفات المنصة | بلا errors/warnings؛ توجد ملاحظات curly braces |
 | Android Debug | بناء ناجح، ومعرف واسم مستقلان مثبتان بـaapt |
 | Hygiene | صفر findings في شجرة العمل |
 
-حجم APK النهائي بعد حفظ التصميم216961330 bytes؛ SHA-256:
+حجم APK النهائي المثبت على الهاتف216907064 bytes؛ SHA-256 (مطابق لـbase.apk المثبت):
 
 ```text
-B64BFC516289BF7B0976317612CC4276EE9202E894E959F979B1EB0C01103561
+541072DFE3067F662E6C1ECACBDC768489A25143A9DADA550515B42A7F798D84
 ```
 
 - 11 حالة جلسة: إعداد آمن وتوكن مركزي فقط، المحل الوحيد وprovisioning، IDs متطابقة بصلاحيات وإعدادات مختلفة، consumer/رد قديم، تزوير URL/token/header، فشل switch/offline، دعم ومدته وتأكيده، logout offline، وفشل cache cleanup.
-- أربع حالات واجهة:390×844 للتبديل وإزالة controller/navigation/اسمA، وbanner ثابت في صفحة دعم فرعية، وإقلاع الداشبورد الأصلي ووجود تبديل المحل في الملف الشخصي والخروج، والسبلاش والدخول الأصليان مع تجربة الفورم المركزي. اختبارات أقسام الداشبورد والتنقل الأصلية ناجحة أيضًا. لقطات widgets ببيانات fixtures في `.phase6/previews/original-*.png` و`store-selection.png` فحصت بصريًا؛ ليست صور هاتف مثبت.
+- خمس حالات واجهة: التبديل وإزالة controller/navigation/اسمA، وbanner ثابت في صفحة دعم فرعية، وإقلاع الداشبورد الأصلي والتبديل والخروج، والسبلاش والدخول الأصليان، وخطأ الدخول بنفس نافذة Doctor Bike مع بقاء الحقول وإمكانية إعادة المحاولة. لا شريط أخطاء أصفر ولا تحريك لشاشة الدخول. اختبارات أقسام الداشبورد والتنقل الأصلية ناجحة أيضًا. لقطات widgets في `.phase6/previews` تختلف عن صور الهاتف الفعلية في `.phase6/device`.
 - HTTP حي: PlatformSession/Dio إلى Laravel الفعلي على127.0.0.1:8757، بـSQLite مركزية وقاعدتي محل من fixtures المرحلة3. Owner a ثمOwner b بنفس ID=1، دور مختلف، إبطال توكنA على السيرفر، توافق UserData parser، ودعم وإنهاؤه. لا mock لردود السيرفر هنا ولا MySQL/Laragon/إنتاج. adapter tests منفصلة للتحكم في رد متأخر.
 - فحص Flutter الكامل السابق أثناء المرحلة:328 ناجحة و11 إخفاقًا موروثًا وحالة live متجاوزة افتراضيًا. مقارنة أسماء baseline لم تجد فشلًا جديدًا حينها. الإخفاقات في listing editor/golden وpurchase approval/partner selector؛ لم تغير goldens أو الأعمال لإخفائها. بعد تصحيح حفظ التصميم أعيدت المجموعة المستهدفة والداشبورد والتنقل؛ لا ادعاء بأن المجموعة العامة كلها خضراء.
 - التحليل العام بلا compiler errors، مع warnings/infos موروثة أو ظاهرة بقواعد Dart الحديثة. تحليل مستهدف لملفات المنصة، وPHP helper lint ناجح. hygiene لا يشمل تاريخ Git؛ diff check يقبل CRLF الموروث على Windows.
-- APK Debug بُني وفحص package/label/SDKs بـaapt. لا اختبار هاتف أو نشر أو اعتماد Pilot.
+- APK Debug بُني وفحص package/label/SDKs بـaapt، ثم ثبت وفحص على Android13؛ الدخول والخطأ وإعادة المحاولة والتبديل A/B والتفاصيل الشخصية وإعادة التشغيل. لا نشر أو اعتماد Pilot أو اكتمال لجميع APIs التشغيلية.
 
 ```powershell
 flutter test --no-pub test/platform --reporter expanded --concurrency=1
@@ -63,6 +63,6 @@ flutter analyze --no-pub --no-fatal-infos lib/platform lib/main.dart test/platfo
 ./ci/run-platform-http-check.ps1 -BackendRoot C:/laragon/www/retail-platform-backend -PhpBinary C:/laragon/bin/php/php-8.3.33-Win32-vs16-x64/php.exe
 ```
 
-الاختبار الحي متجاوز افتراضيًا ويشغله script صراحة. مولد fixtures يرفض `.env`/config cache ويلغي إعداد MySQL fixture السابق؛ ينشئ SQLite مصطنعة فقط. السيرفر localhost وPID يتحقق منه قبل إيقافه في finally. يحتاج vendor dev dependencies في الباكند، ولا ينسخ بيانات حقيقية. HTTP نجح وأوقف السيرفر؛ Laragon3306 كما هو.
+الاختبار الحي متجاوز افتراضيًا ويشغله script صراحة. مولد fixtures يرفض `.env`/config cache ويلغي إعداد MySQL fixture السابق؛ ينشئ SQLite مصطنعة فقط. السيرفر localhost وPID يتحقق منه قبل إيقافه في finally. يحتاج vendor dev dependencies في الباكند، ولا ينسخ بيانات حقيقية. فحص HTTP السابق أوقف سيرفره؛ شغّل فحص الهاتف سيرفرًا محليًا مستقلًا تُحفظ معلوماته في `.phase6/device-server.json`، وأبقي للتجربة عبر USB. Laragon3306 كما هو.
 
 أضيف job مستقل لفحوص المنصة. بقيت فحوص Legacy صريحة بإخفاقاتها ولم تضعف، ولا CI خارجي دون Push. تظل الأسرار/البيانات التاريخية وفروق مخطط الباكند السابقة ضمن بوابات الإطلاق. التالي المرحلة7 للـBranding؛ الوظائف المغلقة والتكاملات واختبار الجهاز وPilot ليست ادعاءات مكتملة.

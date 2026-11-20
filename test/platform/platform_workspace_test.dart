@@ -182,6 +182,40 @@ void main() {
     tester.view.resetDevicePixelRatio();
   });
 
+  testWidgets('invalid login uses the original error dialog and keeps the form',
+      (tester) async {
+    Get.testMode = true;
+    final fixture = PlatformFixture()..failLogin = true;
+    await tester.runAsync(() => fixture.session.restore());
+    await tester.pumpWidget(PlatformAdminApp(session: fixture.session));
+    await tester.pumpAndSettle();
+    final login = Get.find<LoginController>();
+    login.emailController.text = 'owner@example.test';
+    login.passwordController.text = 'invalid-password';
+    final loginPosition = tester.getTopLeft(find.byType(LoginScreen));
+    login.sendOtp(tester.element(find.byType(LoginScreen)));
+    await tester.pumpAndSettle();
+    expect(find.byType(Dialog), findsOneWidget);
+    expect(find.text(fixture.session.message), findsOneWidget);
+    expect(identical(Get.find<LoginController>(), login), isTrue);
+    expect(login.emailController.text, 'owner@example.test');
+    expect(login.passwordController.text, 'invalid-password');
+    expect(tester.getTopLeft(find.byType(LoginScreen)), loginPosition);
+    Navigator.of(tester.element(find.byType(Dialog))).pop();
+    await tester.pumpAndSettle();
+    fixture.failLogin = false;
+    login.passwordController.text = 'disposable-password';
+    login.sendOtp(tester.element(find.byType(LoginScreen)));
+    await tester.pumpAndSettle();
+    expect(find.byType(Dialog), findsNothing);
+    expect(find.byKey(const Key('store-a')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    fixture.dispose();
+    PlatformRuntime.environment = null;
+    Get.reset();
+  });
+
   testWidgets('original splash and login widgets keep Doctor Bike theme',
       (tester) async {
     Get.testMode = true;

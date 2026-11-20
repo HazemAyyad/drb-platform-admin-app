@@ -43,7 +43,10 @@ class FixtureAdapter implements HttpClientAdapter {
 class PlatformFixture {
   final requests = <RequestOptions>[];
   int status = 200;
-  bool failSwitch = false, offline = false, supportWrite = false;
+  bool failSwitch = false,
+      failLogin = false,
+      offline = false,
+      supportWrite = false;
   bool oneStore = false, suspended = false, supervisor = false;
   DateTime? supportExpires;
   Completer<void>? hold;
@@ -72,6 +75,10 @@ class PlatformFixture {
       throw DioException(
           requestOptions: r, type: DioExceptionType.connectionError);
     final path = r.uri.path;
+    if (path.endsWith('/auth/login') && failLogin) {
+      status = 401;
+      return {'code': 'invalid_credentials'};
+    }
     if (path.endsWith('/auth/login'))
       return {
         'platform_token': 'rps_fixture.secret',
