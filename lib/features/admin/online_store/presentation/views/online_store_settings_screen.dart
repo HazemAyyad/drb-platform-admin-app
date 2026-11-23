@@ -26,6 +26,7 @@ class OnlineStoreSettingsScreen extends GetView<OnlineStoreSettingsController> {
     'help': 'المساعدة والدعم',
     'contact': 'معلومات التواصل',
     'maintenance': 'رسالة الصيانة للزبائن',
+    'service': 'وصف خدمات المحل في الرئيسية',
   };
 
   @override

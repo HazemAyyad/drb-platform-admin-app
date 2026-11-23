@@ -55,7 +55,13 @@ void main() {
             'About this shop');
         expect(controller.values['public_information']['help']['ar'],
             'نص مساعدة محفوظ');
+        final service =
+            find.byKey(const ValueKey('public-information-service-ar'));
+        await tester.ensureVisible(service);
+        await tester.enterText(service, 'خدمات هذا المحل');
         await controller.save();
+        expect(repository.lastData?['public_information']['service']['ar'],
+            'خدمات هذا المحل');
         expect(repository.lastData?['public_information']['maintenance']['ar'],
             'صيانة مؤقتة لهذا المحل');
         expect(repository.lastData?['public_information']['maintenance']['he'],
