@@ -156,6 +156,10 @@ class OnlineStoreListing {
     this.productCode = '',
     this.onlineStockLimit,
     this.minimumSaleQuantity = 1,
+    this.retailEnabled = true,
+    this.wholesaleEnabled = true,
+    this.wholesaleMinQuantity,
+    this.wholesaleEligibility = 'approved_accounts',
     this.viewCount = 0,
     this.updatedAt,
   });
@@ -183,6 +187,9 @@ class OnlineStoreListing {
   final String productCode;
   final int? onlineStockLimit;
   final int minimumSaleQuantity;
+  final bool retailEnabled, wholesaleEnabled;
+  final int? wholesaleMinQuantity;
+  final String wholesaleEligibility;
   final int viewCount;
   final String? updatedAt;
 
@@ -244,6 +251,14 @@ class OnlineStoreListing {
       minimumSaleQuantity: json['minimum_sale_quantity'] == null
           ? 1
           : _int(json['minimum_sale_quantity']),
+      retailEnabled: json['retail_enabled'] != false,
+      wholesaleEnabled: json['wholesale_enabled'] != false,
+      wholesaleMinQuantity: json['wholesale_min_quantity'] == null
+          ? null
+          : _int(json['wholesale_min_quantity']),
+      wholesaleEligibility: json['wholesale_eligibility'] == 'everyone'
+          ? 'everyone'
+          : 'approved_accounts',
       updatedAt: json['updated_at']?.toString(),
     );
   }
@@ -260,6 +275,10 @@ class OnlineStoreListing {
         'sort_order': sortOrder,
         'online_stock_limit': onlineStockLimit,
         'minimum_sale_quantity': minimumSaleQuantity,
+        'retail_enabled': retailEnabled,
+        'wholesale_enabled': wholesaleEnabled,
+        'wholesale_min_quantity': wholesaleMinQuantity,
+        'wholesale_eligibility': wholesaleEligibility,
         if (updatedAt != null) 'updated_at': updatedAt,
       };
 }

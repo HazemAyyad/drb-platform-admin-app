@@ -32,7 +32,8 @@ void main() {
       ..addFont(rootBundle.load('assets/fonts/Almarai/Almarai-Bold.ttf'));
     await fonts.load();
     await (FontLoader('MaterialIcons')
-      ..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'))).load();
+          ..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf')))
+        .load();
     tester.view.physicalSize = const Size(430, 1800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -146,11 +147,37 @@ void main() {
     await expectLater(find.byType(Scaffold),
         matchesGoldenFile('goldens/minimum_sale_quantity_ar.png'));
 
+    final thresholdField = find.byWidgetPredicate((widget) =>
+        widget is TextField &&
+        widget.decoration?.labelText == 'يبدأ سعر الجملة من كمية (اختياري)');
+    await tester.ensureVisible(thresholdField);
+    await tester.enterText(thresholdField, '0');
+    await tester.tap(find.text('حفظ ونشر في المتجر'));
+    await tester.pumpAndSettle();
+    expect(repository.updates, isEmpty);
+    expect(find.text('أدخل كمية بدء سعر الجملة من 1 إلى 999، أو اتركها فارغة.'),
+        findsOneWidget);
+    await tester.tap(find.text('tryAgain'));
+    await tester.pumpAndSettle();
+    await tester.enterText(thresholdField, '10');
+    final eligibility = find.byKey(const Key('product-wholesale-eligibility'));
+    await tester.ensureVisible(eligibility);
+    await tester.tap(eligibility);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('أي زبون يصل للكمية المحددة').last);
+    await tester.pumpAndSettle();
+    await expectLater(find.byType(Scaffold),
+        matchesGoldenFile('goldens/wholesale_quantity_policy_ar.png'));
+
     await tester.tap(find.text('حفظ ونشر في المتجر'));
     await tester.pumpAndSettle();
 
     expect(repository.lastData?['status'], 'published');
     expect(repository.updates.single['minimum_sale_quantity'], 5);
+    expect(repository.updates.single['wholesale_min_quantity'], 10);
+    expect(repository.updates.single['wholesale_eligibility'], 'everyone');
+    expect(repository.updates.single['retail_enabled'], true);
+    expect(repository.updates.single['wholesale_enabled'], true);
     expect(find.text('منشور'), findsOneWidget);
   });
 }

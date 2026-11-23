@@ -2,6 +2,28 @@ import 'package:doctorbike/features/admin/online_store/data/online_store_models.
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test(
+      'merchant quantity policy round trips independently from purchase minimum',
+      () {
+    final listing = OnlineStoreListing.fromJson({
+      'minimum_sale_quantity': 5,
+      'retail_enabled': false,
+      'wholesale_enabled': true,
+      'wholesale_min_quantity': 10,
+      'wholesale_eligibility': 'everyone'
+    });
+    final payload = listing.toWritableJson();
+    expect(payload['minimum_sale_quantity'], 5);
+    expect(payload['retail_enabled'], false);
+    expect(payload['wholesale_enabled'], true);
+    expect(payload['wholesale_min_quantity'], 10);
+    expect(payload['wholesale_eligibility'], 'everyone');
+    final defaults = OnlineStoreListing.fromJson({});
+    expect(defaults.retailEnabled, true);
+    expect(defaults.wholesaleEnabled, true);
+    expect(defaults.wholesaleMinQuantity, isNull);
+    expect(defaults.wholesaleEligibility, 'approved_accounts');
+  });
   test('minimum purchase is per product and round trips in writable settings',
       () {
     for (final minimum in [1, 5, 6, 999]) {

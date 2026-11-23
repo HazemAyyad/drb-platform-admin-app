@@ -6,7 +6,7 @@ import '../utils/online_store_permissions.dart';
 import '../utils/online_store_admin_ui.dart';
 
 class OnlineStoreSettingsScreen extends GetView<OnlineStoreSettingsController> {
-  const OnlineStoreSettingsScreen({Key? key}) : super(key: key);
+  const OnlineStoreSettingsScreen({super.key});
 
   static const _languages = {
     'ar': 'العربية',
@@ -50,6 +50,32 @@ class OnlineStoreSettingsScreen extends GetView<OnlineStoreSettingsController> {
                     _switch('checkout_enabled', 'إتمام الطلبات مفعّل'),
                     _switch('cod_enabled', 'الدفع عند الاستلام'),
                     _switch('guest_browsing_enabled', 'تصفح الزوار'),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      child: DropdownButtonFormField<String>(
+                        key: ValueKey(
+                            'store-sales-mode-${controller.values['sales_mode']}'),
+                        initialValue: const {'retail', 'wholesale', 'both'}
+                                .contains(controller.values['sales_mode'])
+                            ? controller.values['sales_mode'] as String
+                            : 'both',
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                            labelText: 'قنوات البيع المتاحة في المتجر'),
+                        items: const [
+                          DropdownMenuItem(
+                              value: 'retail', child: Text('التجزئة فقط')),
+                          DropdownMenuItem(
+                              value: 'wholesale', child: Text('الجملة فقط')),
+                          DropdownMenuItem(
+                              value: 'both', child: Text('التجزئة والجملة')),
+                        ],
+                        onChanged: OnlineStorePermissions.canManageSettings &&
+                                !controller.saving.value
+                            ? (value) => controller.values['sales_mode'] = value
+                            : null,
+                      ),
+                    ),
                     _number('minimum_order', 'الحد الأدنى للطلب'),
                     _text('support_phone', 'هاتف الدعم'),
                     _text('whatsapp', 'واتساب'),

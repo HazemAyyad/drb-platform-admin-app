@@ -28,6 +28,9 @@ class _OnlineStoreListingEditorScreenState
   late final TextEditingController descriptionAr;
   late final TextEditingController stockLimit;
   late final TextEditingController minimumSaleQuantity;
+  late final TextEditingController wholesaleMinQuantity;
+  late bool retailEnabled, wholesaleEnabled;
+  late String wholesaleEligibility;
   late final TextEditingController brandAr;
   late final TextEditingController shippingWarrantyAr;
   late final TextEditingController returnPolicyAr;
@@ -66,6 +69,11 @@ class _OnlineStoreListingEditorScreenState
     useFullInventory = listing.onlineStockLimit == null;
     minimumSaleQuantity =
         TextEditingController(text: '${listing.minimumSaleQuantity}');
+    wholesaleMinQuantity = TextEditingController(
+        text: listing.wholesaleMinQuantity?.toString() ?? '');
+    retailEnabled = listing.retailEnabled;
+    wholesaleEnabled = listing.wholesaleEnabled;
+    wholesaleEligibility = listing.wholesaleEligibility;
     stockLimit = TextEditingController(
         text: '${listing.onlineStockLimit ?? _inventoryAvailable}');
     final presentation = listing.detailPresentation;
@@ -232,6 +240,40 @@ class _OnlineStoreListingEditorScreenState
                     'مثال: 5 يسمح بشراء 5 أو 6 أو أكثر، وليس مضاعفات 5. يشمل مجموع ألوان ومقاسات المنتج في الطلب.',
                     style: TextStyle(color: Color(0xFF667085), fontSize: 12),
                   ),
+                  const Divider(height: 28),
+                  _switchRow('إتاحة البيع بالتجزئة لهذا المنتج', retailEnabled,
+                      (value) => setState(() => retailEnabled = value)),
+                  _switchRow(
+                      'إتاحة البيع بالجملة لهذا المنتج',
+                      wholesaleEnabled,
+                      (value) => setState(() => wholesaleEnabled = value)),
+                  _input(
+                      wholesaleMinQuantity, 'يبدأ سعر الجملة من كمية (اختياري)',
+                      enabled: wholesaleEnabled, numeric: true, suffix: 'قطع'),
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<String>(
+                    key: const Key('product-wholesale-eligibility'),
+                    initialValue: wholesaleEligibility,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                        labelText: 'من يستفيد من شرط كمية الجملة؟'),
+                    items: const [
+                      DropdownMenuItem(
+                          value: 'everyone',
+                          child: Text('أي زبون يصل للكمية المحددة')),
+                      DropdownMenuItem(
+                          value: 'approved_accounts',
+                          child: Text('حسابات الجملة المعتمدة فقط')),
+                    ],
+                    onChanged: wholesaleEnabled
+                        ? (value) =>
+                            setState(() => wholesaleEligibility = value!)
+                        : null,
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                      'مثال: من 10 قطع يبدأ سعر الجملة، و11 قطعة مسموحة أيضًا. اترك الكمية فارغة لإلغاء التحويل التلقائي. هذا الشرط مستقل عن أقل كمية شراء، ويخضع لقنوات البيع المفعلة في إعدادات المتجر.',
+                      style: TextStyle(color: Color(0xFF667085), fontSize: 12)),
                 ]),
               ),
               _mediaSection(),
@@ -874,6 +916,16 @@ class _OnlineStoreListingEditorScreenState
 
   Future<void> _save(bool publish) async {
     final minimum = int.tryParse(minimumSaleQuantity.text.trim());
+    final thresholdText = wholesaleMinQuantity.text.trim();
+    final threshold =
+        thresholdText.isEmpty ? null : int.tryParse(thresholdText);
+    if (thresholdText.isNotEmpty &&
+        (threshold == null || threshold < 1 || threshold > 999)) {
+      OnlineStoreFeedback.error(
+          Exception('أدخل كمية بدء سعر الجملة من 1 إلى 999، أو اتركها فارغة.'),
+          context: context);
+      return;
+    }
     if (minimum == null || minimum < 1 || minimum > 999) {
       OnlineStoreFeedback.error(
           Exception('أدخل أقل كمية شراء كعدد صحيح من 1 إلى 999.'),
@@ -935,6 +987,10 @@ class _OnlineStoreListingEditorScreenState
         'is_new': isNew,
         'show_on_home': showOnHome,
         'minimum_sale_quantity': minimum,
+        'retail_enabled': retailEnabled,
+        'wholesale_enabled': wholesaleEnabled,
+        'wholesale_min_quantity': threshold,
+        'wholesale_eligibility': wholesaleEligibility,
         'online_stock_limit':
             useFullInventory ? null : int.parse(stockLimit.text),
         if (listing.updatedAt != null) 'updated_at': listing.updatedAt,
@@ -1001,6 +1057,7 @@ class _OnlineStoreListingEditorScreenState
     descriptionAr.dispose();
     stockLimit.dispose();
     minimumSaleQuantity.dispose();
+    wholesaleMinQuantity.dispose();
     brandAr.dispose();
     shippingWarrantyAr.dispose();
     returnPolicyAr.dispose();
