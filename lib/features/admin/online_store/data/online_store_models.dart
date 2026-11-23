@@ -155,6 +155,7 @@ class OnlineStoreListing {
     this.originalDescriptionTranslations = const {},
     this.productCode = '',
     this.onlineStockLimit,
+    this.minimumSaleQuantity = 1,
     this.viewCount = 0,
     this.updatedAt,
   });
@@ -181,6 +182,7 @@ class OnlineStoreListing {
   final Map<String, dynamic> originalDescriptionTranslations;
   final String productCode;
   final int? onlineStockLimit;
+  final int minimumSaleQuantity;
   final int viewCount;
   final String? updatedAt;
 
@@ -239,6 +241,9 @@ class OnlineStoreListing {
           ? null
           : _int(json['online_stock_limit']),
       viewCount: _int(json['view_count']),
+      minimumSaleQuantity: json['minimum_sale_quantity'] == null
+          ? 1
+          : _int(json['minimum_sale_quantity']),
       updatedAt: json['updated_at']?.toString(),
     );
   }
@@ -254,6 +259,7 @@ class OnlineStoreListing {
         'show_as_offer': showAsOffer,
         'sort_order': sortOrder,
         'online_stock_limit': onlineStockLimit,
+        'minimum_sale_quantity': minimumSaleQuantity,
         if (updatedAt != null) 'updated_at': updatedAt,
       };
 }

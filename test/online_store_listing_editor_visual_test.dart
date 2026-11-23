@@ -12,6 +12,16 @@ import 'package:get/get.dart';
 
 import 'helpers/fake_online_store_repository.dart';
 
+class _MinimumRepository extends FakeOnlineStoreRepository {
+  final updates = <Map<String, dynamic>>[];
+  @override
+  Future<OnlineStoreListing> updateListing(
+      int id, Map<String, dynamic> payload) {
+    updates.add(Map.of(payload));
+    return super.updateListing(id, payload);
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -21,6 +31,8 @@ void main() {
       ..addFont(rootBundle.load('assets/fonts/Almarai/Almarai-Regular.ttf'))
       ..addFont(rootBundle.load('assets/fonts/Almarai/Almarai-Bold.ttf'));
     await fonts.load();
+    await (FontLoader('MaterialIcons')
+      ..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'))).load();
     tester.view.physicalSize = const Size(430, 1800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -28,7 +40,7 @@ void main() {
     addTearDown(Get.reset);
 
     userType = 'admin';
-    final repository = FakeOnlineStoreRepository();
+    final repository = _MinimumRepository();
     repository.responses['GET online-store/listings/7/media'] = {
       'data': {
         'items': [
@@ -117,10 +129,28 @@ void main() {
     await expectLater(find.byType(Scaffold),
         matchesGoldenFile('goldens/online_store_listing_editor_ar.png'));
 
+    final minimumField = find.byWidgetPredicate((widget) =>
+        widget is TextField &&
+        widget.decoration?.labelText == 'أقل كمية مسموحة لشراء المنتج');
+    await tester.ensureVisible(minimumField);
+    await tester.enterText(minimumField, '0');
+    await tester.tap(find.text('حفظ ونشر في المتجر'));
+    await tester.pumpAndSettle();
+    expect(repository.updates, isEmpty);
+    expect(find.text('أدخل أقل كمية شراء كعدد صحيح من 1 إلى 999.'),
+        findsOneWidget);
+    await tester.tap(find.text('tryAgain'));
+    await tester.pumpAndSettle();
+    await tester.enterText(minimumField, '5');
+    await tester.pumpAndSettle();
+    await expectLater(find.byType(Scaffold),
+        matchesGoldenFile('goldens/minimum_sale_quantity_ar.png'));
+
     await tester.tap(find.text('حفظ ونشر في المتجر'));
     await tester.pumpAndSettle();
 
     expect(repository.lastData?['status'], 'published');
+    expect(repository.updates.single['minimum_sale_quantity'], 5);
     expect(find.text('منشور'), findsOneWidget);
   });
 }

@@ -12,7 +12,7 @@ import '../utils/online_store_permissions.dart';
 import '../widgets/online_store_network_image.dart';
 
 class OnlineStoreListingEditorScreen extends StatefulWidget {
-  const OnlineStoreListingEditorScreen({Key? key}) : super(key: key);
+  const OnlineStoreListingEditorScreen({super.key});
 
   @override
   State<OnlineStoreListingEditorScreen> createState() =>
@@ -27,6 +27,7 @@ class _OnlineStoreListingEditorScreenState
   late final TextEditingController nameAr;
   late final TextEditingController descriptionAr;
   late final TextEditingController stockLimit;
+  late final TextEditingController minimumSaleQuantity;
   late final TextEditingController brandAr;
   late final TextEditingController shippingWarrantyAr;
   late final TextEditingController returnPolicyAr;
@@ -63,6 +64,8 @@ class _OnlineStoreListingEditorScreenState
             ? '${listing.descriptionTranslations['ar']}'
             : _originalDescription);
     useFullInventory = listing.onlineStockLimit == null;
+    minimumSaleQuantity =
+        TextEditingController(text: '${listing.minimumSaleQuantity}');
     stockLimit = TextEditingController(
         text: '${listing.onlineStockLimit ?? _inventoryAvailable}');
     final presentation = listing.detailPresentation;
@@ -220,6 +223,13 @@ class _OnlineStoreListingEditorScreenState
                   const SizedBox(height: 8),
                   const Text(
                     'هذا الحد لا يغيّر مخزون المنتج الأساسي، ويعرض الأقل بينه وبين المتوفر الفعلي.',
+                    style: TextStyle(color: Color(0xFF667085), fontSize: 12),
+                  ),
+                  const SizedBox(height: 12),
+                  _input(minimumSaleQuantity, 'أقل كمية مسموحة لشراء المنتج',
+                      numeric: true, suffix: 'قطع'),
+                  const Text(
+                    'مثال: 5 يسمح بشراء 5 أو 6 أو أكثر، وليس مضاعفات 5. يشمل مجموع ألوان ومقاسات المنتج في الطلب.',
                     style: TextStyle(color: Color(0xFF667085), fontSize: 12),
                   ),
                 ]),
@@ -708,13 +718,16 @@ class _OnlineStoreListingEditorScreenState
       ]);
 
   Widget _switchRow(String title, bool value, ValueChanged<bool> changed) =>
-      SwitchListTile(
-        contentPadding: EdgeInsets.zero,
-        title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
-        value: value,
-        activeThumbColor: purple,
-        onChanged: changed,
-      );
+      Material(
+          color: Colors.transparent,
+          child: SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(title,
+                style: const TextStyle(fontWeight: FontWeight.w600)),
+            value: value,
+            activeThumbColor: purple,
+            onChanged: changed,
+          ));
 
   Widget _input(TextEditingController controller, String label,
           {bool enabled = true,
@@ -860,6 +873,13 @@ class _OnlineStoreListingEditorScreenState
   }
 
   Future<void> _save(bool publish) async {
+    final minimum = int.tryParse(minimumSaleQuantity.text.trim());
+    if (minimum == null || minimum < 1 || minimum > 999) {
+      OnlineStoreFeedback.error(
+          Exception('أدخل أقل كمية شراء كعدد صحيح من 1 إلى 999.'),
+          context: context);
+      return;
+    }
     if (!useFullInventory) {
       final value = int.tryParse(stockLimit.text);
       if (value == null || value < 0 || value > _inventoryAvailable) {
@@ -914,6 +934,7 @@ class _OnlineStoreListingEditorScreenState
         'is_featured': isFeatured,
         'is_new': isNew,
         'show_on_home': showOnHome,
+        'minimum_sale_quantity': minimum,
         'online_stock_limit':
             useFullInventory ? null : int.parse(stockLimit.text),
         if (listing.updatedAt != null) 'updated_at': listing.updatedAt,
@@ -979,6 +1000,7 @@ class _OnlineStoreListingEditorScreenState
     nameAr.dispose();
     descriptionAr.dispose();
     stockLimit.dispose();
+    minimumSaleQuantity.dispose();
     brandAr.dispose();
     shippingWarrantyAr.dispose();
     returnPolicyAr.dispose();

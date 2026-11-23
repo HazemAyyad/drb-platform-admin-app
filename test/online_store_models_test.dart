@@ -2,6 +2,16 @@ import 'package:doctorbike/features/admin/online_store/data/online_store_models.
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('minimum purchase is per product and round trips in writable settings',
+      () {
+    for (final minimum in [1, 5, 6, 999]) {
+      final listing =
+          OnlineStoreListing.fromJson({'minimum_sale_quantity': minimum});
+      expect(listing.minimumSaleQuantity, minimum);
+      expect(listing.toWritableJson()['minimum_sale_quantity'], minimum);
+    }
+    expect(OnlineStoreListing.fromJson({}).minimumSaleQuantity, 1);
+  });
   test('parses listing readiness, derived price, stock and media', () {
     final listing = OnlineStoreListing.fromJson({
       'id': 7,
