@@ -21,6 +21,13 @@ class OnlineStoreSettingsScreen extends GetView<OnlineStoreSettingsController> {
     'terms_translations': 'الشروط والأحكام',
   };
 
+  static const _information = {
+    'about': 'عن المتجر',
+    'help': 'المساعدة والدعم',
+    'contact': 'معلومات التواصل',
+    'maintenance': 'رسالة الصيانة للزبائن',
+  };
+
   @override
   Widget build(BuildContext context) => Scaffold(
         backgroundColor: OnlineStoreAdminUi.pageBackground,
@@ -243,7 +250,7 @@ class OnlineStoreSettingsScreen extends GetView<OnlineStoreSettingsController> {
             ),
             const SizedBox(height: 4),
             const Text(
-              'أدخل سياسات هذه اللغة فقط، ثم انتقل إلى اللغة التالية.',
+              'أدخل سياسات ومعلومات هذه اللغة، ثم انتقل إلى اللغة التالية.',
               style: TextStyle(
                   fontSize: 11, color: OnlineStoreAdminUi.textSecondary),
             ),
@@ -252,9 +259,45 @@ class OnlineStoreSettingsScreen extends GetView<OnlineStoreSettingsController> {
                   _translation(policy.key, language, policy.value),
                   const SizedBox(height: 10),
                 ]),
+            const Divider(height: 24),
+            const Text('معلومات تظهر لزبائن هذا المتجر',
+                style: TextStyle(fontWeight: FontWeight.w800)),
+            const SizedBox(height: 10),
+            ..._information.entries.expand((entry) => [
+                  _publicInformation(entry.key, language, entry.value),
+                  const SizedBox(height: 10),
+                ]),
           ],
         ),
       );
+
+  Widget _publicInformation(String page, String language, String label) {
+    final raw = controller.values['public_information'];
+    final pages = raw is Map ? raw : const {};
+    final translations = pages[page] is Map ? pages[page] as Map : const {};
+    return TextFormField(
+      key: ValueKey('public-information-$page-$language'),
+      initialValue:
+          translations[language] is String ? translations[language] : '',
+      enabled:
+          OnlineStorePermissions.canManageSettings && !controller.saving.value,
+      maxLength: 20000,
+      maxLines: 4,
+      textDirection: language == 'en' ? TextDirection.ltr : TextDirection.rtl,
+      decoration: InputDecoration(labelText: label, isDense: true),
+      onChanged: (value) {
+        final next = Map<String, dynamic>.from(
+            controller.values['public_information'] is Map
+                ? controller.values['public_information'] as Map
+                : const {});
+        final text = Map<String, dynamic>.from(
+            next[page] is Map ? next[page] as Map : const {});
+        text[language] = value.trim();
+        next[page] = text;
+        controller.values['public_information'] = next;
+      },
+    );
+  }
 
   String _stateLabel(String state) {
     switch (state) {
