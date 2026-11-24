@@ -56,6 +56,11 @@ class BuildProfileSidebar extends GetView<ProfileController> {
         // قائمة الخيارات
         if (PlatformRuntime.canEditBranding)
           BuildSidebarItem(
+              title: 'سياسة البيع والكميات',
+              icon: Icons.sell_outlined,
+              route: () => PlatformRuntime.onEditSalesPolicy?.call()),
+        if (PlatformRuntime.canEditBranding)
+          BuildSidebarItem(
               title: 'هوية المحل',
               icon: Icons.palette_outlined,
               route: () => PlatformRuntime.onEditBranding?.call()),

@@ -27,6 +27,7 @@ class PlatformRuntime {
   static StoreBranding? branding;
   static bool canEditBranding = false;
   static Future<void> Function()? onEditBranding;
+  static Future<void> Function()? onEditSalesPolicy;
   static final Map<String, Object> _scopedValues = {};
   static T scoped<T extends Object>(String key, T Function() create) =>
       _scopedValues.putIfAbsent(key, create) as T;
@@ -70,8 +71,13 @@ class PlatformRuntime {
       }
       final relative =
           options.uri.path.substring(Uri.parse(environment!.api).path.length);
-      if (!const ['POST me', 'GET app/settings', 'POST update/profile']
-          .contains('${options.method} $relative')) {
+      if (!const [
+        'POST me',
+        'GET app/settings',
+        'POST update/profile',
+        'GET online-store/sales-policy',
+        'PUT online-store/sales-policy'
+      ].contains('${options.method} $relative')) {
         return handler.reject(DioException(
             requestOptions: options,
             type: DioExceptionType.badResponse,

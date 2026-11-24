@@ -24,6 +24,7 @@ import 'platform_session.dart';
 import 'tenant_scope.dart';
 import '../branding/store_branding.dart';
 import '../branding/branding_editor.dart';
+import 'sales_policy_screen.dart';
 
 /// Adds platform identity around the existing Doctor Bike UI; the original
 /// login, theme, dashboard, bottom navigation and business pages are reused.
@@ -43,6 +44,11 @@ class PlatformAdminApp extends StatelessWidget {
         PlatformRuntime.onEditBranding = () async {
           if (session.ready && PlatformRuntime.canEditBranding) {
             await Get.to(() => BrandingEditor(session: session));
+          }
+        };
+        PlatformRuntime.onEditSalesPolicy = () async {
+          if (session.ready && PlatformRuntime.canEditBranding) {
+            await Get.to(() => const SalesPolicyScreen());
           }
         };
         final visualBranding =

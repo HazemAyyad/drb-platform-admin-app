@@ -16,8 +16,12 @@ class PlatformNetworkGuard extends HttpOverrides {
       if (uri.path.startsWith(Uri.parse(env.identity).path)) return 'DIRECT';
       final api = Uri.parse(env.api).path;
       if (!PlatformRuntime.valid(captured) ||
-          !const ['me', 'app/settings', 'update/profile']
-              .any((path) => uri.path == '$api$path')) {
+          !const [
+            'me',
+            'app/settings',
+            'update/profile',
+            'online-store/sales-policy'
+          ].any((path) => uri.path == '$api$path')) {
         throw const SocketException('tenant_network_path_not_available');
       }
       return 'DIRECT';
