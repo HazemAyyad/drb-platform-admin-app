@@ -5,6 +5,7 @@ import 'central_session_store.dart';
 import 'platform_environment.dart';
 import 'tenant_scope.dart';
 import '../branding/store_branding.dart';
+import 'push_binding.dart';
 
 enum PlatformStage {
   restoring,
@@ -45,6 +46,45 @@ class StoreChoice {
 }
 
 class PlatformSession extends ChangeNotifier {
+  PushBinding? get pushBinding {
+    final lease = PlatformRuntime.lease;
+    if (stage != PlatformStage.active ||
+        !PlatformRuntime.valid(lease) ||
+        lease!.support != null) {
+      return null;
+    }
+    final token =
+        RegExp(r'^rtp_([0-9a-f-]{36})\.[0-9a-f]{64}$').firstMatch(lease.token);
+    if (token == null) return null;
+    return PushBinding(
+        storeId: lease.storeId,
+        actorId: lease.accountId,
+        actorKind: 'admin',
+        authBinding: token.group(1)!,
+        expiresAt: lease.expiresAt);
+  }
+
+  Future<void> registerPushDevice(
+      String installation, String token, String applicationId) async {
+    final captured = PlatformRuntime.lease;
+    if (pushBinding == null || tenant == null) {
+      throw StateError('push_session_required');
+    }
+    final response = await tenant!.post('platform-devices', data: {
+      'installation_id': installation,
+      'token': token,
+      'application_id': applicationId,
+      'platform': 'android',
+    });
+    final body = response.data;
+    if (!PlatformRuntime.valid(captured) ||
+        body is! Map ||
+        body['store_id'] != captured!.storeId ||
+        body['device_id'] is! String) {
+      throw StateError('push_session_changed');
+    }
+  }
+
   PlatformSession(
       {required this.environment,
       required this.storage,
@@ -334,6 +374,9 @@ class PlatformSession extends ChangeNotifier {
   Future<void> _clearTenant({bool requirePurge = true}) async {
     _expiry?.cancel();
     _expiry = null;
+    try {
+      await PlatformRuntime.onBeforeTenantClear?.call();
+    } catch (_) {}
     PlatformRuntime.invalidate();
     tenant?.close(force: true);
     tenant = null;

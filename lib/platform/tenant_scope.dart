@@ -33,6 +33,7 @@ class PlatformRuntime {
       _scopedValues.putIfAbsent(key, create) as T;
   static Future<void> Function(int, Map<String, dynamic>)? onTenantFailure;
   static Future<void> Function()? onLogout;
+  static Future<void> Function()? onBeforeTenantClear;
   static Future<void> Function(String, String, bool)? onLogin;
   static Future<void> Function()? onChooseStore;
   static bool rememberLogin = false;
@@ -75,6 +76,8 @@ class PlatformRuntime {
         'POST me',
         'GET app/settings',
         'POST update/profile',
+        'POST platform-devices',
+        'DELETE platform-devices',
         'GET online-store/sales-policy',
         'PUT online-store/sales-policy'
       ].contains('${options.method} $relative')) {

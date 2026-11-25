@@ -11,6 +11,7 @@ import 'platform/platform_network_guard.dart';
 import 'platform/platform_session.dart';
 import 'platform/tenant_scope.dart';
 import 'branding/store_branding.dart';
+import 'platform/platform_push.dart';
 
 void main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -32,6 +33,21 @@ void main(List<String> args) async {
         resetLocalState: LegacySessionBridge.reset,
         prepareLocalSession: LegacySessionBridge.prepare);
     runApp(PlatformAdminApp(session: session));
+    Future<void>(() async {
+      if (kIsWeb || !Platform.isAndroid) return;
+      try {
+        final config = await PlatformPushConfig.load();
+        if (config == null) return;
+        final push = PlatformPush(config,
+            current: () => session.pushBinding,
+            register: session.registerPushDevice);
+        PlatformRuntime.onBeforeTenantClear = push.clear;
+        session.addListener(push.refresh);
+        await push.start();
+      } catch (_) {
+        /* Firebase cannot block login; no legacy project fallback. */
+      }
+    });
     // Keep the original Doctor Bike splash visible before resolving identity.
     await Future<void>.delayed(const Duration(milliseconds: 800));
     await session.restore();

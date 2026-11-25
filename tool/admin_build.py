@@ -1,0 +1,128 @@
+"""Isolated Android admin preview on F:, with optional verified Firebase client.
+
+No signing, release publication, upload or source native configuration writes.
+"""
+import argparse
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import uuid
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+PACKAGE = 'com.retailplatform.admin'
+
+
+def firebase_client(config_path, project):
+    config = json.loads(config_path.read_text(encoding='utf-8-sig'))
+    if config.get('type') == 'service_account' or 'private_key' in config:
+        raise ValueError('Server credentials cannot enter an Android build')
+    info = config['project_info']
+    if not re.fullmatch(r'[a-z][a-z0-9-]{4,61}[a-z0-9]', project) or info['project_id'] != project:
+        raise ValueError('Firebase project mismatch')
+    clients = [c for c in config['client'] if c['client_info']['android_client_info']['package_name'] == PACKAGE]
+    if len(clients) != 1:
+        raise ValueError('Exactly one admin Firebase client required')
+    client = clients[0]
+    public = dict(schema=1, application_id=PACKAGE, project_id=project,
+                  app_id=client['client_info']['mobilesdk_app_id'],
+                  sender_id=info['project_number'], api_key=client['api_key'][0]['current_key'])
+    if any(not isinstance(v, str) or not v for k, v in public.items() if k != 'schema'):
+        raise ValueError('Malformed Firebase client')
+    return dict(project_info=info, client=[client], configuration_version='1'), public
+
+
+def verify_artifact(artifact, build_number, public=None):
+    sdk = Path(os.environ.get('ANDROID_SDK_ROOT') or os.environ.get('ANDROID_HOME') or
+               str(Path(os.environ['LOCALAPPDATA'])/'Android/Sdk'))
+    binaries = sorted((sdk/'build-tools').glob('*/aapt2.exe'), reverse=True)
+    if not binaries:
+        raise ValueError('Android aapt2 required for native verification')
+    badging = subprocess.check_output([str(binaries[0]), 'dump', 'badging', str(artifact)], encoding='utf-8')
+    if "package: name='"+PACKAGE+"'" not in badging or "versionCode='"+str(build_number)+"'" not in badging:
+        raise ValueError('Packaged admin identity mismatch')
+    if public:
+        with zipfile.ZipFile(artifact) as archive:
+            if json.loads(archive.read('assets/flutter_assets/assets/store_build/push.json')) != public:
+                raise ValueError('Packaged Firebase client mismatch')
+    return dict(native_identity_verified=True, firebase_client_verified=bool(public))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--output-root', type=Path, default=Path('F:/retail-platform-build-cache'))
+    parser.add_argument('--firebase-config', type=Path)
+    parser.add_argument('--firebase-project', default='')
+    parser.add_argument('--firebase-environment', default='staging', choices=['staging', 'production'])
+    parser.add_argument('--endpoint', default='https://retail-platform.dr-bike.shop/')
+    parser.add_argument('--build-number', type=int, default=70)
+    parser.add_argument('--build-preview', action='store_true')
+    args = parser.parse_args()
+    from urllib.parse import urlsplit
+    endpoint = urlsplit(args.endpoint)
+    if endpoint.scheme != 'https' or not endpoint.hostname or endpoint.username or endpoint.query or endpoint.fragment:
+        raise ValueError('Explicit HTTPS platform endpoint required')
+    if args.build_number < 1 or not args.output_root.is_absolute() or args.output_root.resolve().is_relative_to(ROOT):
+        raise ValueError('Isolated absolute build output required')
+    configs = firebase_client(args.firebase_config, args.firebase_project) if args.firebase_config else None
+    files = subprocess.check_output(['git', 'ls-files', '-z', '--cached', '--others', '--exclude-standard'], cwd=ROOT).decode().split('\0')
+    output = args.output_root/'admin-preview'/str(uuid.uuid4())
+    checkout = output/'source'
+    checkout.mkdir(parents=True)
+    for name in sorted(set(files)):
+        source = ROOT/name
+        if not name or not source.is_file():
+            continue
+        if source.is_symlink() or not source.resolve().is_relative_to(ROOT):
+            raise ValueError('Source symlinks forbidden')
+        if (source.name.startswith('.env') or source.suffix.lower() in {'.sql', '.jks', '.keystore', '.p12', '.pem'}
+                or source.name in {'key.properties', 'local.properties', 'google-services.json', 'GoogleService-Info.plist'}
+                or 'adminsdk' in source.name or 'service-account' in source.name or 'service_account' in source.name):
+            continue
+        target = checkout/name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, target)
+    for name in ['android/local.properties', 'android/gradle.properties']:
+        source = ROOT/name
+        if source.is_file():
+            shutil.copyfile(source, checkout/name)
+    manifest = dict(application_id=PACKAGE, endpoint=args.endpoint, version_name='1.0.0', version_code=args.build_number,
+                    source_commit=subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT).decode().strip(),
+                    source_dirty=bool(subprocess.check_output(['git', 'status', '--porcelain'], cwd=ROOT)),
+                    firebase_enabled=bool(configs), installed_or_device_verified=False)
+    if configs:
+        native, public = configs
+        public['environment'] = args.firebase_environment
+        assets = checkout/'assets/store_build'
+        assets.mkdir(parents=True)
+        (assets/'push.json').write_text(json.dumps(public), encoding='utf-8')
+        (checkout/'android/app/google-services.json').write_text(json.dumps(native), encoding='utf-8')
+        gradle = checkout/'android/app/build.gradle.kts'
+        gradle.write_text(gradle.read_text(encoding='utf-8-sig').replace('id("com.google.gms.google-services") apply false', 'id("com.google.gms.google-services")'), encoding='utf-8')
+        pubspec = checkout/'pubspec.yaml'
+        pubspec.write_text(pubspec.read_text(encoding='utf-8-sig').replace('  assets:\n', '  assets:\n    - assets/store_build/\n', 1), encoding='utf-8')
+        manifest.update(firebase_project_id=args.firebase_project, firebase_environment=args.firebase_environment)
+    if args.build_preview:
+        dart = 'C:/src/flutter/bin/cache/dart-sdk/bin/dart.exe'
+        flutter = [dart, 'C:/src/flutter/bin/cache/flutter_tools.snapshot']
+        subprocess.run(flutter+['pub', 'get', '--offline', '--enforce-lockfile'], cwd=checkout, check=True)
+        subprocess.run(flutter+['build', 'apk', '--debug', '--target-platform=android-arm64', '--build-number='+str(args.build_number),
+                                '--build-name=1.0.0', '--dart-define=RETAIL_PLATFORM_URL='+args.endpoint], cwd=checkout, check=True)
+        artifact = output/'admin-preview.apk'
+        shutil.copyfile(checkout/'build/app/outputs/flutter-apk/app-debug.apk', artifact)
+        manifest.update(artifact=str(artifact), sha256=hashlib.sha256(artifact.read_bytes()).hexdigest(), bytes=artifact.stat().st_size,
+                        **verify_artifact(artifact, args.build_number, public if configs else None))
+    (output/'manifest.json').write_text(json.dumps(manifest, indent=2), encoding='utf-8')
+    print('Prepared isolated output: '+str(output))
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except (ValueError, KeyError, OSError, subprocess.CalledProcessError) as error:
+        print('Build refused: '+type(error).__name__)
+        raise SystemExit(1)

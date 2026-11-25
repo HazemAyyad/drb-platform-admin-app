@@ -20,6 +20,7 @@ class PlatformNetworkGuard extends HttpOverrides {
             'me',
             'app/settings',
             'update/profile',
+            'platform-devices',
             'online-store/sales-policy'
           ].any((path) => uri.path == '$api$path')) {
         throw const SocketException('tenant_network_path_not_available');
