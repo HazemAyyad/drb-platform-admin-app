@@ -8,6 +8,7 @@ import '../databases/api/end_points.dart';
 import '../databases/api/api_request_backoff.dart';
 import 'user_data.dart';
 import '../../platform/tenant_scope.dart';
+import 'scoped_support_realtime.dart';
 
 enum SupportRealtimeState { disconnected, connecting, connected }
 
@@ -47,6 +48,7 @@ class SupportRealtimeService {
   String? _socketId;
   bool _disposed = false;
   int _attempt = 0;
+  ScopedSupportRealtime? _scoped;
 
   Future<void> watchInbox() => _watch('private-support.inbox');
 
@@ -60,7 +62,42 @@ class SupportRealtimeService {
   }
 
   Future<void> _connect() async {
-    if (PlatformRuntime.installed) return;
+    if (PlatformRuntime.installed) {
+      _scoped?.dispose();
+      final lease = PlatformRuntime.lease;
+      if (!PlatformRuntime.valid(lease)) return;
+      final client = PlatformRuntime.createTenantClient();
+      _scoped = ScopedSupportRealtime(
+        storeId: lease!.storeId,
+        kind: 'admin',
+        current: () => !_disposed && PlatformRuntime.valid(lease),
+        describe: () async {
+          final response = await client.get('platform-realtime');
+          if (response.data['store_id'] != lease.storeId) {
+            throw StateError('realtime_store');
+          }
+          return Map<String, dynamic>.from(response.data['realtime'] as Map);
+        },
+        authorize: (channel, socketId) async {
+          final response = await client.post('platform-realtime/auth',
+              data: {'channel_name': channel, 'socket_id': socketId});
+          return response.data['auth'] as String;
+        },
+        approveSocket: (uri) =>
+            PlatformRuntime.approveRealtimeSocket(lease, uri),
+        onChanged: () {
+          if (PlatformRuntime.valid(lease) && !_disposed) {
+            unawaited(onReconnect());
+          }
+        },
+        onState: (state) {
+          if (!_disposed && PlatformRuntime.valid(lease)) {
+            onState(SupportRealtimeState.values[state.index]);
+          }
+        },
+      )..start();
+      return;
+    }
     if (_disposed || _channel == null || _key.isEmpty) {
       onState(SupportRealtimeState.disconnected);
       return;
@@ -185,6 +222,8 @@ class SupportRealtimeService {
 
   Future<void> dispose() async {
     _disposed = true;
+    _scoped?.dispose();
+    _scoped = null;
     _retry?.cancel();
     _ping?.cancel();
     await _subscription?.cancel();

@@ -1,0 +1,52 @@
+import 'dart:io';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:doctorbike/platform/platform_environment.dart';
+import 'package:doctorbike/platform/platform_network_guard.dart';
+import 'package:doctorbike/platform/tenant_scope.dart';
+
+void main() {
+  tearDown(() {
+    PlatformRuntime.invalidate();
+    PlatformRuntime.environment = null;
+  });
+
+  test(
+      'support transport admits only audited methods and private socket of the active lease',
+      () {
+    PlatformRuntime.environment =
+        PlatformEnvironment('https://platform.example/');
+    final lease = TenantLease(
+        storeId: 'shop-a',
+        accountId: 'owner',
+        token: 'unused',
+        expiresAt: DateTime.now().toUtc().add(const Duration(hours: 1)),
+        epoch: PlatformRuntime.epoch);
+    PlatformRuntime.lease = lease;
+    final proxy = PlatformNetworkGuard.proxyFor(lease);
+    expect(
+        proxy(Uri.parse(
+            'https://platform.example/api/platform-support/conversations/5')),
+        'DIRECT');
+    expect(
+        PlatformRuntime.allowedRequest(
+            'POST', 'platform-support/conversations/5/messages'),
+        isTrue);
+    for (final path in [
+      'support/conversations',
+      'platform-support/conversations/5/typing',
+      'platform-support/conversations/5/presence',
+      'platform-support/conversations/../5',
+      'platform-support/conversations/5/images'
+    ]) {
+      expect(PlatformRuntime.allowedRequest('POST', path), isFalse);
+    }
+    final socket = Uri.parse('wss://ws-ap2.pusher.com/app/approvedkey');
+    expect(() => proxy(socket), throwsA(isA<SocketException>()));
+    PlatformRuntime.approveRealtimeSocket(lease, socket);
+    expect(proxy(socket), 'DIRECT');
+    expect(() => proxy(Uri.parse('https://ws-ap2.pusher.com/app/otherkey')),
+        throwsA(isA<SocketException>()));
+    PlatformRuntime.invalidate();
+    expect(() => proxy(socket), throwsA(isA<SocketException>()));
+  });
+}

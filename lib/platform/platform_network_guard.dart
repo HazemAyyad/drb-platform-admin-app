@@ -7,26 +7,30 @@ class PlatformNetworkGuard extends HttpOverrides {
   @override
   HttpClient createHttpClient(SecurityContext? context) {
     final client = super.createHttpClient(context);
-    final captured = PlatformRuntime.lease;
-    client.findProxy = (uri) {
-      final env = PlatformRuntime.environment;
-      if (env == null || !env.owns(uri)) {
-        throw const SocketException('platform_origin_required');
-      }
-      if (uri.path.startsWith(Uri.parse(env.identity).path)) return 'DIRECT';
-      final api = Uri.parse(env.api).path;
-      if (!PlatformRuntime.valid(captured) ||
-          !const [
-            'me',
-            'app/settings',
-            'update/profile',
-            'platform-devices',
-            'online-store/sales-policy'
-          ].any((path) => uri.path == '$api$path')) {
-        throw const SocketException('tenant_network_path_not_available');
-      }
-      return 'DIRECT';
-    };
+    client.findProxy = proxyFor(PlatformRuntime.lease);
     return client;
   }
+
+  static String Function(Uri) proxyFor(TenantLease? captured) => (uri) {
+        final env = PlatformRuntime.environment;
+        if (PlatformRuntime.valid(captured) &&
+            PlatformRuntime.ownsRealtimeSocket(uri)) {
+          return 'DIRECT';
+        }
+        if (env == null ||
+            !const ['http', 'https'].contains(uri.scheme) ||
+            !env.owns(uri)) {
+          throw const SocketException('platform_origin_required');
+        }
+        if (uri.path.startsWith(Uri.parse(env.identity).path)) return 'DIRECT';
+        final api = Uri.parse(env.api).path;
+        if (!PlatformRuntime.valid(captured) ||
+            !uri.path.startsWith(api) ||
+            !const ['GET', 'POST', 'PUT', 'DELETE'].any((method) =>
+                PlatformRuntime.allowedRequest(
+                    method, uri.path.substring(api.length)))) {
+          throw const SocketException('tenant_network_path_not_available');
+        }
+        return 'DIRECT';
+      };
 }

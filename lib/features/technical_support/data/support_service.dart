@@ -5,6 +5,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../../core/databases/api/dio_consumer.dart';
 import '../../../core/databases/api/end_points.dart';
 import '../../../core/media/media_upload_preparer.dart';
+import '../../../platform/tenant_scope.dart';
 
 class SupportAttachment {
   final int id;
@@ -292,7 +293,12 @@ class SupportConversationDetailResult {
 }
 
 class SupportService {
-  DioConsumer get _api => Get.find<DioConsumer>();
+  final DioConsumer? _boundApi =
+      PlatformRuntime.installed ? Get.find<DioConsumer>() : null;
+  DioConsumer get _api => _boundApi ?? Get.find<DioConsumer>();
+  final Map<int, int> _lastSeen = {};
+  String _path(String path) =>
+      PlatformRuntime.installed ? 'platform-$path' : path;
 
   Future<SupportConversationListResult> getConversations({
     String? status,
@@ -302,7 +308,7 @@ class SupportService {
     String? assignment,
   }) async {
     final response = await _api.get(
-      EndPoints.supportConversations,
+      _path(EndPoints.supportConversations),
       queryParameters: {
         if (status != null && status != 'all') 'status': status,
         if (search != null && search.trim().isNotEmpty) 'search': search.trim(),
@@ -329,7 +335,7 @@ class SupportService {
   }
 
   Future<SupportConversationDetailResult> getConversation(int id) async {
-    final response = await _api.get(EndPoints.supportConversation(id));
+    final response = await _api.get(_path(EndPoints.supportConversation(id)));
     final raw = response.data as Map;
     final messages = _extractList(raw, const ['messages', 'data'])
         .whereType<Map>()
@@ -339,6 +345,8 @@ class SupportService {
         .reversed
         .toList();
 
+    _lastSeen[id] =
+        messages.fold(0, (value, row) => row.id > value ? row.id : value);
     return SupportConversationDetailResult(
       canManage: raw['can_manage_support'] == true,
       conversation: SupportConversation.fromJson(
@@ -353,6 +361,9 @@ class SupportService {
     required String message,
     List<String> files = const [],
   }) async {
+    if (PlatformRuntime.installed) {
+      throw StateError('employee_support_not_available');
+    }
     final response = await _api.post(
       EndPoints.supportConversations,
       data: await _formData(message: message, subject: subject, files: files),
@@ -368,13 +379,18 @@ class SupportService {
     required String clientMessageId,
     List<String> files = const [],
   }) async {
+    if (PlatformRuntime.installed && files.isNotEmpty) {
+      throw StateError('support_upload_not_available');
+    }
     final response = await _api.post(
-      EndPoints.supportConversationMessages(conversationId),
-      data: await _formData(
-        message: message,
-        clientMessageId: clientMessageId,
-        files: files,
-      ),
+      _path(EndPoints.supportConversationMessages(conversationId)),
+      data: PlatformRuntime.installed
+          ? {'message': message.trim(), 'client_message_id': clientMessageId}
+          : await _formData(
+              message: message,
+              clientMessageId: clientMessageId,
+              files: files,
+            ),
     );
     return SupportMessage.fromJson(
       Map<String, dynamic>.from(response.data['support_message'] as Map),
@@ -382,10 +398,15 @@ class SupportService {
   }
 
   Future<void> markRead(int id) async {
-    await _api.post(EndPoints.supportConversationRead(id));
+    if (PlatformRuntime.installed && (_lastSeen[id] ?? 0) == 0) return;
+    await _api.post(_path(EndPoints.supportConversationRead(id)),
+        data: PlatformRuntime.installed
+            ? {'last_seen_message_id': _lastSeen[id]}
+            : null);
   }
 
   Future<void> setTyping(int id, bool isTyping) async {
+    if (PlatformRuntime.installed) return;
     await _api.post(
       EndPoints.supportConversationTyping(id),
       data: {'is_typing': isTyping},
@@ -393,6 +414,7 @@ class SupportService {
   }
 
   Future<void> updatePresence(int id) async {
+    if (PlatformRuntime.installed) return;
     await _api.post(EndPoints.supportConversationPresence(id));
   }
 
@@ -402,7 +424,7 @@ class SupportService {
     bool assignToMe = false,
   }) async {
     await _api.put(
-      EndPoints.supportConversationStatus(id),
+      _path(EndPoints.supportConversationStatus(id)),
       data: {'status': status, if (assignToMe) 'assign_to_me': true},
     );
   }

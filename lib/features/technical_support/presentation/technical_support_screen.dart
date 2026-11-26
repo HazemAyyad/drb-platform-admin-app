@@ -25,6 +25,7 @@ import '../../bottom_nav_bar/controllers/bottom_nav_bar_controller.dart';
 import '../../bottom_nav_bar/widgets/custom_bottom_nav_bar.dart';
 import '../../../routes/app_routes.dart';
 import '../data/support_service.dart';
+import '../../../platform/tenant_scope.dart';
 
 import '../../../core/helpers/app_failure_notice.dart';
 
@@ -1428,10 +1429,11 @@ class _TechnicalSupportScreenState extends State<TechnicalSupportScreen> {
 
   Widget _messageBubble(SupportMessage message, bool mine) {
     final bubble = GestureDetector(
-      onLongPress:
-          message.id > 0 && message.delivery == SupportMessageDelivery.sent
-              ? () => _showReactionPicker(message)
-              : null,
+      onLongPress: !PlatformRuntime.installed &&
+              message.id > 0 &&
+              message.delivery == SupportMessageDelivery.sent
+          ? () => _showReactionPicker(message)
+          : null,
       child: Container(
         constraints: BoxConstraints(maxWidth: Get.width * 0.68),
         padding: EdgeInsets.all(10.w),
@@ -1753,12 +1755,13 @@ class _TechnicalSupportScreenState extends State<TechnicalSupportScreen> {
             ? _recordingBar()
             : Row(
                 children: [
-                  IconButton(
-                    tooltip: 'مرفقات',
-                    onPressed: disabled || sending ? null : _openAttachSheet,
-                    icon: const Icon(Icons.add_circle_outline,
-                        color: actionColor),
-                  ),
+                  if (!PlatformRuntime.installed)
+                    IconButton(
+                      tooltip: 'مرفقات',
+                      onPressed: disabled || sending ? null : _openAttachSheet,
+                      icon: const Icon(Icons.add_circle_outline,
+                          color: actionColor),
+                    ),
                   Expanded(
                     child: TextField(
                       controller: messageController,
@@ -1796,9 +1799,10 @@ class _TechnicalSupportScreenState extends State<TechnicalSupportScreen> {
 
   Widget _sendOrRecordButton(bool disabled) {
     final hasText = messageController.text.trim().isNotEmpty;
+    final textOnly = PlatformRuntime.installed;
     return IconButton.filled(
       style: IconButton.styleFrom(backgroundColor: actionColor),
-      onPressed: disabled || sending
+      onPressed: disabled || sending || textOnly && !hasText
           ? null
           : hasText
               ? () => _sendMessage()
@@ -1812,7 +1816,8 @@ class _TechnicalSupportScreenState extends State<TechnicalSupportScreen> {
                 color: Colors.white,
               ),
             )
-          : Icon(hasText ? Icons.send : Icons.mic, color: Colors.white),
+          : Icon(hasText || textOnly ? Icons.send : Icons.mic,
+              color: Colors.white),
     );
   }
 

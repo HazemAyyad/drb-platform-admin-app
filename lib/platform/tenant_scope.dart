@@ -37,12 +37,52 @@ class PlatformRuntime {
   static Future<void> Function(String, String, bool)? onLogin;
   static Future<void> Function()? onChooseStore;
   static bool rememberLogin = false;
+  static Uri? _realtimeSocket;
+  static TenantLease? _realtimeLease;
+  static void approveRealtimeSocket(TenantLease captured, Uri uri) {
+    if (!valid(captured)) throw StateError('store_context_changed');
+    _realtimeSocket = uri;
+    _realtimeLease = captured;
+  }
+
+  static bool ownsRealtimeSocket(Uri uri) =>
+      valid(_realtimeLease) &&
+      _realtimeSocket != null &&
+      uri.host == _realtimeSocket!.host &&
+      (uri.port == 443 || uri.scheme == 'wss' && uri.port == 0) &&
+      uri.path == _realtimeSocket!.path &&
+      const ['wss', 'https'].contains(uri.scheme);
+
+  static bool allowedRequest(String method, String path) =>
+      const [
+        'POST me',
+        'GET app/settings',
+        'POST update/profile',
+        'POST platform-devices',
+        'DELETE platform-devices',
+        'GET online-store/sales-policy',
+        'PUT online-store/sales-policy',
+        'GET platform-realtime',
+        'POST platform-realtime/auth',
+        'GET platform-support/conversations',
+      ].contains('$method $path') ||
+      method == 'GET' &&
+          RegExp(r'^platform-support/conversations/[1-9][0-9]*$')
+              .hasMatch(path) ||
+      method == 'POST' &&
+          RegExp(r'^platform-support/conversations/[1-9][0-9]*/(?:messages|read)$')
+              .hasMatch(path) ||
+      method == 'PUT' &&
+          RegExp(r'^platform-support/conversations/[1-9][0-9]*/status$')
+              .hasMatch(path);
   static bool get installed => environment != null;
   static String get scopeKey => lease == null
       ? 'inactive_$epoch'
       : '${environment!.storageKey}_${lease!.accountId}_${lease!.storeId}';
 
   static void invalidate() {
+    _realtimeSocket = null;
+    _realtimeLease = null;
     lease?.cancellation.cancel('store_context_changed');
     lease = null;
     userPayload = null;
@@ -72,15 +112,7 @@ class PlatformRuntime {
       }
       final relative =
           options.uri.path.substring(Uri.parse(environment!.api).path.length);
-      if (!const [
-        'POST me',
-        'GET app/settings',
-        'POST update/profile',
-        'POST platform-devices',
-        'DELETE platform-devices',
-        'GET online-store/sales-policy',
-        'PUT online-store/sales-policy'
-      ].contains('${options.method} $relative')) {
+      if (!allowedRequest(options.method, relative)) {
         return handler.reject(DioException(
             requestOptions: options,
             type: DioExceptionType.badResponse,
