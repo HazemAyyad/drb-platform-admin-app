@@ -154,6 +154,39 @@ class PlatformRuntime {
     }, onError: (error, handler) async {
       if (!valid(captured)) return handler.reject(_stale(error.requestOptions));
       final status = error.response?.statusCode;
+      final payload = error.response?.data;
+      final request = error.requestOptions;
+      final apiPath = Uri.parse(environment!.api).path;
+      final relative = request.uri.path.startsWith(apiPath)
+          ? request.uri.path.substring(apiPath.length)
+          : '';
+      final retryable = request.method == 'GET' ||
+          request.method == 'POST' &&
+              const ['me', 'platform-realtime/auth'].contains(relative) ||
+          const ['POST', 'PUT'].contains(request.method) &&
+              request.data is Map &&
+              relative.startsWith('platform-support/conversations/');
+      final attempt = request.extra['platform_busy_attempt'] as int? ?? 0;
+      if (status == 409 &&
+          payload is Map &&
+          payload['code'] == 'tenant_operation_busy' &&
+          retryable &&
+          attempt < 3) {
+        // This exact rejection happens before the tenant lock/operation starts.
+        // Keep the same lease and JSON idempotency key; never retry outages.
+        await Future<void>.delayed(
+            Duration(milliseconds: 250 * (1 << attempt)));
+        if (!valid(captured)) return handler.reject(_stale(request));
+        try {
+          final response = await dio.fetch<dynamic>(request.copyWith(extra: {
+            ...request.extra,
+            'platform_busy_attempt': attempt + 1,
+          }));
+          return handler.resolve(response);
+        } on DioException catch (retryError) {
+          return handler.next(retryError);
+        }
+      }
       if (status == 401 || status == 403) {
         final data = error.response?.data;
         await onTenantFailure?.call(

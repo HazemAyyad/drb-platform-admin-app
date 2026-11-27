@@ -1,7 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/widgets.dart';
+import 'package:web_socket_channel/io.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 enum ScopedRealtimeState { disconnected, connecting, connected }
@@ -18,7 +21,7 @@ class ScopedSupportRealtime with WidgetsBindingObserver {
     required this.onState,
     this.approveSocket,
     WebSocketChannel Function(Uri)? connect,
-  }) : _connectSocket = connect ?? WebSocketChannel.connect;
+  }) : _connectSocket = connect;
 
   final String storeId, kind;
   final bool Function() current;
@@ -27,7 +30,8 @@ class ScopedSupportRealtime with WidgetsBindingObserver {
   final void Function() onChanged;
   final void Function(ScopedRealtimeState) onState;
   final void Function(Uri)? approveSocket;
-  final WebSocketChannel Function(Uri) _connectSocket;
+  final WebSocketChannel Function(Uri)? _connectSocket;
+  HttpClient? _transportClient;
   WebSocketChannel? _socket;
   StreamSubscription<dynamic>? _subscription;
   Timer? _retry, _timeout, _ping, _renew;
@@ -63,6 +67,7 @@ class ScopedSupportRealtime with WidgetsBindingObserver {
     return Uri(
       scheme: 'wss',
       host: 'ws-$cluster.pusher.com',
+      port: 443,
       path: '/app/$key',
       queryParameters: const {
         'protocol': '7',
@@ -84,7 +89,7 @@ class ScopedSupportRealtime with WidgetsBindingObserver {
       final uri = socketUri(descriptor, storeId, kind);
       final channel = descriptor['channel'] as String;
       approveSocket?.call(uri);
-      final socket = _connectSocket(uri);
+      final socket = _connectSocket?.call(uri) ?? _openSocket(uri);
       _socket = socket;
       await socket.ready;
       if (!_valid(generation)) return;
@@ -158,6 +163,18 @@ class ScopedSupportRealtime with WidgetsBindingObserver {
     }
   }
 
+  WebSocketChannel _openSocket(Uri uri) {
+    if (kIsWeb) return WebSocketChannel.connect(uri);
+    // Dart's default WebSocket transport shares a static HttpClient. Its proxy
+    // guard could retain a previous tenant lease, so each connection owns one.
+    final client = HttpClient();
+    _transportClient = client;
+    return IOWebSocketChannel.connect(uri,
+        customClient: client,
+        connectTimeout: const Duration(seconds: 15),
+        pingInterval: const Duration(seconds: 45));
+  }
+
   void _failed(int generation) {
     if (!_valid(generation)) return;
     _close();
@@ -174,6 +191,8 @@ class ScopedSupportRealtime with WidgetsBindingObserver {
     _renew?.cancel();
     unawaited(_subscription?.cancel());
     unawaited(_socket?.sink.close());
+    _transportClient?.close(force: true);
+    _transportClient = null;
     _subscription = null;
     _socket = null;
   }

@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:doctorbike/platform/platform_environment.dart';
 import 'package:doctorbike/platform/platform_network_guard.dart';
 import 'package:doctorbike/platform/tenant_scope.dart';
+import 'package:doctorbike/core/services/scoped_support_realtime.dart';
 
 void main() {
   tearDown(() {
@@ -40,10 +41,18 @@ void main() {
     ]) {
       expect(PlatformRuntime.allowedRequest('POST', path), isFalse);
     }
-    final socket = Uri.parse('wss://ws-ap2.pusher.com/app/approvedkey');
+    final socket = ScopedSupportRealtime.socketUri({
+      'key': 'approvedkey',
+      'cluster': 'ap2',
+      'channel':
+          'private-rp-v1-staging-shop-a-admin-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+    }, 'shop-a', 'admin');
+    expect(socket.port, 443);
     expect(() => proxy(socket), throwsA(isA<SocketException>()));
     PlatformRuntime.approveRealtimeSocket(lease, socket);
     expect(proxy(socket), 'DIRECT');
+    // Dart's WebSocket implementation forwards this HTTPS URI to HttpClient.
+    expect(proxy(socket.replace(scheme: 'https', port: socket.port)), 'DIRECT');
     expect(() => proxy(Uri.parse('https://ws-ap2.pusher.com/app/otherkey')),
         throwsA(isA<SocketException>()));
     PlatformRuntime.invalidate();
