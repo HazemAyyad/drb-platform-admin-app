@@ -9,6 +9,7 @@ import '../core/helpers/outline_input_style.dart';
 import '../platform/platform_session.dart';
 import '../platform/tenant_scope.dart';
 import 'store_branding.dart';
+import 'branding_color_field.dart';
 
 class BrandingEditor extends StatefulWidget {
   const BrandingEditor({super.key, required this.session});
@@ -23,18 +24,15 @@ class _BrandingEditorState extends State<BrandingEditor> {
   late StoreBranding? initial = widget.session.branding;
   late final name = TextEditingController(
       text: initial?.name ?? widget.session.selected?.name ?? '');
-  late final primary = TextEditingController(
-      text: StoreBranding.hex(initial?.primary ?? StoreBranding.legacyPrimary));
-  late final secondary = TextEditingController(
-      text: StoreBranding.hex(
-          initial?.secondary ?? StoreBranding.legacySecondary));
+  late Color primary = initial?.primary ?? StoreBranding.legacyPrimary;
+  late Color secondary = initial?.secondary ?? StoreBranding.legacySecondary;
   late final invoice = TextEditingController(text: initial?.invoiceLabel ?? '');
   late bool customized = initial?.customized ?? false;
   bool saving = false, removeLogo = false;
   Uint8List? logo;
   @override
   void dispose() {
-    for (final field in [name, primary, secondary, invoice]) {
+    for (final field in [name, invoice]) {
       field.dispose();
     }
     super.dispose();
@@ -63,13 +61,15 @@ class _BrandingEditorState extends State<BrandingEditor> {
   Future<void> save() async {
     if (!form.currentState!.validate() ||
         saving ||
-        !PlatformRuntime.valid(lease)) return;
+        !PlatformRuntime.valid(lease)) {
+      return;
+    }
     setState(() => saving = true);
     final saved = await widget.session.saveBranding({
       'expected_version': initial?.version ?? 1,
       'display_name': name.text.trim(),
-      'primary_color': primary.text.trim(),
-      'secondary_color': secondary.text.trim(),
+      'primary_color': StoreBranding.hex(primary),
+      'secondary_color': StoreBranding.hex(secondary),
       'invoice_label': invoice.text.trim(),
       'customized': customized,
       'remove_logo': removeLogo,
@@ -88,8 +88,8 @@ class _BrandingEditorState extends State<BrandingEditor> {
     setState(() {
       initial = next;
       name.text = next.name;
-      primary.text = StoreBranding.hex(next.primary);
-      secondary.text = StoreBranding.hex(next.secondary);
+      primary = next.primary;
+      secondary = next.secondary;
       invoice.text = next.invoiceLabel ?? '';
       customized = next.customized;
       logo = null;
@@ -99,16 +99,9 @@ class _BrandingEditorState extends State<BrandingEditor> {
 
   @override
   Widget build(BuildContext context) {
-    if (!PlatformRuntime.valid(lease) || !PlatformRuntime.canEditBranding)
+    if (!PlatformRuntime.valid(lease) || !PlatformRuntime.canEditBranding) {
       return const SizedBox.shrink();
-    String? colorValidator(String? raw, double contrast) {
-      final value = StoreBranding.color(raw?.trim());
-      if (value == null) return 'اكتب اللون بالشكل #6B65BD';
-      if (StoreBranding.contrast(value, Colors.white) < contrast)
-        return 'اختر لونًا أوضح على الخلفية البيضاء';
-      return null;
     }
-
     return Scaffold(
         appBar: AppBar(
             title: Text('هوية المحل',
@@ -147,19 +140,29 @@ class _BrandingEditorState extends State<BrandingEditor> {
                                   ? 'أدخل اسم المحل'
                                   : null),
                       const SizedBox(height: 16),
-                      TextFormField(
-                          controller: primary,
-                          textDirection: TextDirection.ltr,
-                          decoration: OutlineInputStyle.merge(context,
-                              labelText: 'اللون الأساسي'),
-                          validator: (v) => colorValidator(v, 3)),
+                      BrandingColorField(
+                          label: 'اللون الأساسي',
+                          value: primary,
+                          minimumContrast: 3,
+                          onChanged: saving
+                              ? null
+                              : (value) {
+                                  if (PlatformRuntime.valid(lease)) {
+                                    setState(() => primary = value);
+                                  }
+                                }),
                       const SizedBox(height: 16),
-                      TextFormField(
-                          controller: secondary,
-                          textDirection: TextDirection.ltr,
-                          decoration: OutlineInputStyle.merge(context,
-                              labelText: 'اللون الثانوي'),
-                          validator: (v) => colorValidator(v, 4.5)),
+                      BrandingColorField(
+                          label: 'اللون الثانوي',
+                          value: secondary,
+                          minimumContrast: 4.5,
+                          onChanged: saving
+                              ? null
+                              : (value) {
+                                  if (PlatformRuntime.valid(lease)) {
+                                    setState(() => secondary = value);
+                                  }
+                                }),
                       const SizedBox(height: 16),
                       TextFormField(
                           controller: invoice,
