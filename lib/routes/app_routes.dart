@@ -179,6 +179,7 @@ class AppRoutes {
   static const SALESPURCHASESEXPENSESREPORTSCREEN =
       '/SalesPurchasesExpensesReportScreen';
   static const EXPENSEACCOUNTINGSCREEN = '/AccountingExpensesScreen';
+  static const EXPENSESUMMARYSCREEN = '/AccountingExpenseSummaryScreen';
   static const INCOMEACCOUNTINGSCREEN = '/AccountingIncomeScreen';
   static const REPORTDETAILSCREEN = '/ReportDetailScreen';
   static const COUNTERSSCREEN = '/CountersScreen';

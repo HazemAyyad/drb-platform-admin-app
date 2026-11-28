@@ -1,4 +1,10 @@
 const Map<String, String> en = {
+  'pausedEmployeeTasks': 'Paused tasks',
+  'pauseEmployeeTask': 'Pause and hide task from employee (including repetitions)',
+  'resumeEmployeeTask': 'Activate task',
+  'employeeTaskPaused': 'Task paused and hidden from employee',
+  'employeeTaskResumed': 'Task activated',
+
   'whatsappCenter': 'WhatsApp Center',
   'whatsappCatalog': 'WhatsApp Catalog',
   'technicalSupport': 'Technical Support',
@@ -3163,7 +3169,8 @@ const Map<String, String> en = {
   'suggestionStatus_reviewed': 'Reviewed',
   'suggestionStatus_closed': 'Closed',
   'appUpdateSettingsTitle': 'App updates',
-  'appUpdateSettingsDesc': 'Control Android and iOS updates and download links',
+  'appUpdateSettingsDesc':
+      'Control Android, iOS and Windows updates and download links',
   'appUpdateActive': 'Enable update check for this platform',
   'appUpdateForce': 'Force update',
   'appUpdateLatestVersion': 'Latest version',

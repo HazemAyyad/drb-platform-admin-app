@@ -34,6 +34,7 @@ import 'employee_task_service.dart';
 import '../../../../../core/helpers/app_success_notice.dart';
 
 import '../../../../../core/helpers/app_failure_notice.dart';
+
 class EmployeeTasksController extends GetxController {
   static const String tasksViewDaily = 'daily';
   static const String tasksViewWeekly = 'weekly';
@@ -71,6 +72,8 @@ class EmployeeTasksController extends GetxController {
 
   int get archiveTabIndex => _isAdminViewer ? 3 : 2;
 
+  int get pausedTabIndex => _isAdminViewer ? 4 : 3;
+
   int get completedTabIndex => _isAdminViewer ? 2 : 1;
 
   bool get isCompletedTab => currentTab.value == completedTabIndex;
@@ -80,6 +83,9 @@ class EmployeeTasksController extends GetxController {
   bool _ongoingLoaded = false;
   bool _completedTabLoaded = false;
   bool _canceledTabLoaded = false;
+  bool _pausedTabLoaded = false;
+  final isChangingPause = false.obs;
+  Map<String, List<EmployeeTaskModel>> pausedTasksFilter = {};
 
   final RxList<File> selectedFile = <File>[].obs;
   final RxList<File> selectedSubFile = <File>[].obs;
@@ -109,6 +115,7 @@ class EmployeeTasksController extends GetxController {
   }
 
   bool _isTabDataReady(int index) {
+    if (index == pausedTabIndex) return _pausedTabLoaded;
     if (_isAdminViewer && (index == 0 || index == 1)) {
       return _ongoingLoaded;
     }
@@ -125,6 +132,15 @@ class EmployeeTasksController extends GetxController {
   }
 
   Future<void> _ensureTabDataLoaded(int index) async {
+    if (index == pausedTabIndex) {
+      if (!_pausedTabLoaded) {
+        final list = await employeeTasksUsecase.call(page: 3);
+        employeeTaskService.pausedEmployeeTasks.clear();
+        _mergeTaskList(employeeTaskService.pausedEmployeeTasks, list);
+        _pausedTabLoaded = true;
+      }
+      return;
+    }
     if (_isAdminViewer && (index == 0 || index == 1)) {
       await _loadOngoingTab();
       return;
@@ -185,6 +201,7 @@ class EmployeeTasksController extends GetxController {
   }
 
   Map<String, List<EmployeeTaskModel>> get _currentTabMap {
+    if (currentTab.value == pausedTabIndex) return pausedTasksFilter;
     if (_isAdminViewer) {
       switch (currentTab.value) {
         case 1:
@@ -566,6 +583,9 @@ class EmployeeTasksController extends GetxController {
     employeeTaskService.ongoingEmployeeTasks.clear();
     employeeTaskService.completedEmployeeTasks.clear();
     employeeTaskService.canceledEmployeeTasks.clear();
+    employeeTaskService.pausedEmployeeTasks.clear();
+    pausedTasksFilter = {};
+    _pausedTabLoaded = false;
     ongoingTasksFilter = {};
     awaitingReviewTasksFilter = {};
     completedTasksFilter = {};
@@ -761,6 +781,11 @@ class EmployeeTasksController extends GetxController {
   }
 
   void applyFiltersForTab(int tabIndex) {
+    if (tabIndex == pausedTabIndex) {
+      pausedTasksFilter = filterTasks(employeeTaskService.pausedEmployeeTasks);
+      if (tabIndex == currentTab.value) rebuildFlatList();
+      return;
+    }
     if (_isAdminViewer) {
       switch (tabIndex) {
         case 0:
@@ -1741,6 +1766,39 @@ class EmployeeTasksController extends GetxController {
     return Get.find<EmployeeTasksDatasource>();
   }
 
+  Future<void> toggleTaskPaused() async {
+    final data = employeeTaskService.taskDetails.value;
+    if (data == null || !canEditEmployeeTasks || isChangingPause.value) return;
+    isChangingPause(true);
+    try {
+      final response = await _taskDs.setTaskPaused(
+        taskId: data.taskId,
+        occurrenceId: data.occurrenceId,
+        paused: !data.isPaused,
+      );
+      if (response['status'] != 'success') {
+        AppFailureNotice.show(
+            title: 'error'.tr, message: (response['message'] ?? '').toString());
+        return;
+      }
+      Get.back();
+      await getEmployeeTasks(scrollToTodayb: false);
+      if (Get.isRegistered<EmployeeDashbordController>()) {
+        Get.find<EmployeeDashbordController>()
+            .getEmployeeData(scrollToTodayb: false);
+      }
+      AppSuccessNotice.show(
+          title: 'success'.tr,
+          message:
+              (data.isPaused ? 'employeeTaskResumed' : 'employeeTaskPaused')
+                  .tr);
+    } catch (e) {
+      AppFailureNotice.show(title: 'error'.tr, message: e.toString());
+    } finally {
+      isChangingPause(false);
+    }
+  }
+
   Future<bool> startTaskWorkflow(String taskId) async {
     isLoading(true);
     try {
@@ -1997,12 +2055,14 @@ class EmployeeTasksController extends GetxController {
         'tasksAwaitingReview',
         'employeeCompletedTasks',
         'archive',
+        'pausedEmployeeTasks',
       ]);
     } else {
       tabs.assignAll([
         'employeeActiveTasks',
         'employeeCompletedTasks',
         'archive',
+        'pausedEmployeeTasks',
       ]);
     }
     tasksViewMode.value = tasksViewWeekly;

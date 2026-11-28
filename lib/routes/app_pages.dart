@@ -1455,6 +1455,12 @@ class AppPages {
       transition: _transitionFadeIn,
     ),
     GetPage(
+      name: AppRoutes.EXPENSESUMMARYSCREEN,
+      page: () => const FinancialAccountingScreen(type: 'expenses-summary'),
+      binding: FinancialAccountingBinding('expenses-summary'),
+      transition: _transitionFadeIn,
+    ),
+    GetPage(
       name: AppRoutes.REPORTSSCREEN,
       page: () => const ReportsScreen(),
       binding: ReportsBinding(),

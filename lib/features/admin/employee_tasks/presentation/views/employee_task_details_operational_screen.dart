@@ -25,6 +25,7 @@ import '../../../../../core/helpers/proof_media_type.dart';
 import '../../../../../core/helpers/app_success_notice.dart';
 
 import '../../../../../core/helpers/app_failure_notice.dart';
+
 /// Admin/manager task details — compact layout.
 class EmployeeTaskDetailsOperationalScreen
     extends GetView<EmployeeTasksController> {
@@ -49,6 +50,23 @@ class EmployeeTaskDetailsOperationalScreen
           ),
         ),
         actions: [
+          if (canEditEmployeeTasks)
+            Obx(() {
+              final data = controller.employeeTaskService.taskDetails.value;
+              final paused = data?.isPaused ?? false;
+              return IconButton(
+                tooltip:
+                    (paused ? 'resumeEmployeeTask' : 'pauseEmployeeTask').tr,
+                icon: Icon(
+                    paused
+                        ? Icons.play_circle_outline
+                        : Icons.visibility_off_outlined,
+                    color: paused ? Colors.green : Colors.orange),
+                onPressed: data == null || controller.isChangingPause.value
+                    ? null
+                    : controller.toggleTaskPaused,
+              );
+            }),
           if (canManageEmployeeTasks)
             IconButton(
               tooltip: 'convertToSpecialTask'.tr,
@@ -107,8 +125,9 @@ class EmployeeTaskDetailsOperationalScreen
         if (data == null) return Center(child: Text('noData'.tr));
 
         final progress = controller.subtaskProgress(data);
-        final showReview =
-            data.status == 'waiting_review' && controller.canReviewTasks;
+        final showReview = !data.isPaused &&
+            data.status == 'waiting_review' &&
+            controller.canReviewTasks;
 
         return Column(
           children: [
@@ -118,6 +137,14 @@ class EmployeeTaskDetailsOperationalScreen
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    if (data.isPaused)
+                      Padding(
+                        padding: EdgeInsets.only(bottom: 8.h),
+                        child: Text('employeeTaskPaused'.tr,
+                            style: const TextStyle(
+                                color: Colors.orange,
+                                fontWeight: FontWeight.w700)),
+                      ),
                     _OverviewCard(data: data, progress: progress),
                     if (data.assignees.isNotEmpty)
                       TaskAssigneesSection(

@@ -30,7 +30,8 @@ class EmployeeTasksLists extends StatelessWidget {
       children: [
         GestureDetector(
           onLongPress: () {
-            if (controller.currentTab.value == controller.archiveTabIndex) {
+            if (controller.currentTab.value == controller.archiveTabIndex ||
+                controller.currentTab.value == controller.pausedTabIndex) {
               return;
             }
             _showTaskActions(context, theme);

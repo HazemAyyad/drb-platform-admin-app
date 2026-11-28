@@ -10,6 +10,8 @@ class EmployeeTaskService {
 
   Map<String, List<EmployeeTaskModel>> canceledEmployeeTasks = {};
 
+  Map<String, List<EmployeeTaskModel>> pausedEmployeeTasks = {};
+
   final Rx<TaskDetailsModel?> taskDetails = Rx<TaskDetailsModel?>(null);
 
   final Rx<ImagesPathInfoModel?> subtaskAdminImgPath =

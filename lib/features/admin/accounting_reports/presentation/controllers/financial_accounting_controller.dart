@@ -33,8 +33,13 @@ class FinancialAccountingController extends GetxController {
     'expense': 'المصاريف',
   };
   bool get isExpenses => type == 'expenses';
-  String get title =>
-      isExpenses ? 'كشف حركات المصاريف' : 'قائمة الدخل المفصّلة';
+  bool get isExpenseSummary => type == 'expenses-summary';
+  bool get isExpenseReport => isExpenses || isExpenseSummary;
+  String get title => isExpenseSummary
+      ? 'تقرير المصروفات التجميعي'
+      : isExpenses
+          ? 'كشف حركات المصاريف'
+          : 'قائمة الدخل المفصّلة';
 
   @override
   void onInit() {
@@ -53,11 +58,11 @@ class FinancialAccountingController extends GetxController {
       if (['شيكل', 'دولار', 'دينار'].contains(saved['currency'])) {
         currency = saved['currency'];
       }
-      if (isExpenses) {
+      if (isExpenseReport) {
         categoryKey = '${saved['category_key'] ?? ''}';
         boxId = '${saved['box_id'] ?? ''}';
-        includeOpening =
-            saved['include_opening'] == 1 || saved['include_opening'] == true;
+        includeOpening = isExpenses &&
+            (saved['include_opening'] == 1 || saved['include_opening'] == true);
       }
       remember = initialFilters == null;
     }
@@ -72,7 +77,7 @@ class FinancialAccountingController extends GetxController {
         'from_date': date(fromDate),
         'to_date': date(toDate),
         'currency': currency,
-        if (isExpenses) ...{
+        if (isExpenseReport) ...{
           'category_key': categoryKey,
           'box_id': boxId,
           'include_opening': includeOpening ? 1 : 0
@@ -149,41 +154,74 @@ class FinancialAccountingController extends GetxController {
         'to_date': applied['to_date'],
         'currency': appliedCurrency,
         'category_key': row['key'],
+        if (isExpenseSummary && '${applied['box_id'] ?? ''}'.isNotEmpty)
+          'box_id': applied['box_id'],
         'include_opening': 0,
       };
 
-  List<String> get columns => isExpenses
+  static String percent(dynamic value) =>
+      value == null ? '—' : '${amount(value)}%';
+
+  String accountCodes(Map<String, dynamic> row) {
+    final codes = (row['account_codes'] as List? ?? []).join('، ');
+    if (codes.isEmpty) return 'غير مرتبط';
+    return (row['unlinked_movement_count'] as num? ?? 0) > 0
+        ? '$codes / غير مرتبط جزئيًا'
+        : codes;
+  }
+
+  List<String> get columns => isExpenseSummary
       ? [
-          'التاريخ',
-          'السند',
-          'المصروف',
-          'البيان',
-          'الصندوق',
+          'البند',
+          'رقم حساب الترحيل',
+          'عدد الحركات',
           'مدين',
           'دائن',
-          'الرصيد',
-          'ملاحظات'
+          'صافي المصروف',
+          'النسبة من الصافي'
         ]
-      : ['التصنيف', 'البند', 'مدين', 'دائن', 'الصافي'];
-  List<String> cells(Map<String, dynamic> row) => isExpenses
+      : isExpenses
+          ? [
+              'التاريخ',
+              'السند',
+              'المصروف',
+              'البيان',
+              'الصندوق',
+              'مدين',
+              'دائن',
+              'الرصيد',
+              'ملاحظات'
+            ]
+          : ['التصنيف', 'البند', 'مدين', 'دائن', 'الصافي'];
+  List<String> cells(Map<String, dynamic> row) => isExpenseSummary
       ? [
-          '${row['date']}',
-          '${row['entry_number']}',
-          '${row['category_name']}',
-          '${row['description'] ?? ''}',
-          '${row['box_name'] ?? '—'}',
+          '${row['label']}',
+          accountCodes(row),
+          '${row['movement_count']}',
           amount(row['debit']),
           amount(row['credit']),
           amount(row['balance']),
-          '${row['notes'] ?? ''}',
+          percent(row['percent'])
         ]
-      : [
-          sectionNames[row['section']] ?? '',
-          '${row['label']}',
-          amount(row['debit']),
-          amount(row['credit']),
-          amount(row['balance'])
-        ];
+      : isExpenses
+          ? [
+              '${row['date']}',
+              '${row['entry_number']}',
+              '${row['category_name']}',
+              '${row['description'] ?? ''}',
+              '${row['box_name'] ?? '—'}',
+              amount(row['debit']),
+              amount(row['credit']),
+              amount(row['balance']),
+              '${row['notes'] ?? ''}',
+            ]
+          : [
+              sectionNames[row['section']] ?? '',
+              '${row['label']}',
+              amount(row['debit']),
+              amount(row['credit']),
+              amount(row['balance'])
+            ];
   List<String> get openingCells => [
         'رصيد مدور',
         '',
@@ -195,40 +233,58 @@ class FinancialAccountingController extends GetxController {
         amount(summary['opening_balance']),
         'قبل بداية الفترة'
       ];
-  List<String> get totalCells => isExpenses
+  List<String> get totalCells => isExpenseSummary
       ? [
           'الإجمالي',
           '',
-          '',
-          '',
-          '',
+          '${summary['movement_count'] ?? 0}',
           amount(summary['debit']),
           amount(summary['credit']),
-          amount(summary['closing_balance']),
-          ''
+          amount(summary['period_total']),
+          (summary['period_total'] as num? ?? 0) > 0 ? '100.00%' : '—'
         ]
-      : [
-          'النتيجة',
-          'صافي الربح / الخسارة',
-          '',
-          '',
-          amount(summary['net_profit'])
-        ];
-  Map<String, String> get summaryCards => isExpenses
+      : isExpenses
+          ? [
+              'الإجمالي',
+              '',
+              '',
+              '',
+              '',
+              amount(summary['debit']),
+              amount(summary['credit']),
+              amount(summary['closing_balance']),
+              ''
+            ]
+          : [
+              'النتيجة',
+              'صافي الربح / الخسارة',
+              '',
+              '',
+              amount(summary['net_profit'])
+            ];
+  Map<String, String> get summaryCards => isExpenseSummary
       ? {
-          if (openingVisible)
-            'الرصيد المدور': amount(summary['opening_balance']),
-          'مصروف الفترة الصافي': amount(summary['period_total']),
+          'صافي مصروف الفترة': amount(summary['period_total']),
           'إجمالي مدين': amount(summary['debit']),
-          'إجمالي دائن': amount(summary['credit']),
-          'الرصيد الختامي': amount(summary['closing_balance']),
+          'إجمالي دائن / تسويات': amount(summary['credit']),
           'عدد الحركات': '${summary['movement_count'] ?? 0}',
+          'عدد البنود': '${summary['category_count'] ?? 0}',
         }
-      : {
-          'صافي الإيرادات': amount(summary['net_revenue']),
-          'تكلفة المبيعات': amount(summary['cost']),
-          'إجمالي الربح': amount(summary['gross_profit']),
-          'المصاريف': amount(summary['expenses']),
-          'صافي الربح / الخسارة': amount(summary['net_profit']),
-        };
+      : isExpenses
+          ? {
+              if (openingVisible)
+                'الرصيد المدور': amount(summary['opening_balance']),
+              'مصروف الفترة الصافي': amount(summary['period_total']),
+              'إجمالي مدين': amount(summary['debit']),
+              'إجمالي دائن': amount(summary['credit']),
+              'الرصيد الختامي': amount(summary['closing_balance']),
+              'عدد الحركات': '${summary['movement_count'] ?? 0}',
+            }
+          : {
+              'صافي الإيرادات': amount(summary['net_revenue']),
+              'تكلفة المبيعات': amount(summary['cost']),
+              'إجمالي الربح': amount(summary['gross_profit']),
+              'المصاريف': amount(summary['expenses']),
+              'صافي الربح / الخسارة': amount(summary['net_profit']),
+            };
 }

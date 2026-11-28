@@ -1,4 +1,10 @@
 const Map<String, String> ar = {
+  'pausedEmployeeTasks': 'المهام الموقوفة',
+  'pauseEmployeeTask': 'إيقاف المهمة وإخفاؤها عن الموظف (مع تكراراتها)',
+  'resumeEmployeeTask': 'تفعيل المهمة',
+  'employeeTaskPaused': 'تم إيقاف المهمة وإخفاؤها عن الموظف',
+  'employeeTaskResumed': 'تم تفعيل المهمة',
+
   'whatsappCenter': 'مركز واتساب',
   'whatsappCatalog': 'كتالوج واتساب',
   'technicalSupport': 'الدعم الفني',
@@ -3128,7 +3134,7 @@ const Map<String, String> ar = {
   'suggestionStatus_reviewed': 'تمت المراجعة',
   'suggestionStatus_closed': 'مغلق',
   'appUpdateSettingsTitle': 'تحديث التطبيق',
-  'appUpdateSettingsDesc': 'تحكم بتحديث Android و iOS ورابط التحميل',
+  'appUpdateSettingsDesc': 'تحكم بتحديث Android و iOS و Windows وروابط التحميل',
   'appUpdateActive': 'تفعيل فحص التحديث لهذه المنصة',
   'appUpdateForce': 'تحديث إجباري',
   'appUpdateLatestVersion': 'آخر نسخة',

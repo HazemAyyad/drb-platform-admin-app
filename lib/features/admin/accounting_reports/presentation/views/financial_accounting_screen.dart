@@ -6,6 +6,7 @@ import '../../../../../routes/app_routes.dart';
 import '../controllers/financial_accounting_controller.dart';
 import 'financial_accounting_export.dart';
 import 'accounting_report_preview.dart';
+import 'accounting_report_chart.dart';
 
 class FinancialAccountingScreen extends GetView<FinancialAccountingController> {
   const FinancialAccountingScreen({Key? key, required this.type})
@@ -81,6 +82,20 @@ class FinancialAccountingScreen extends GetView<FinancialAccountingController> {
                                     style:
                                         TextStyle(color: Color(0xFF985300)))),
                           const SizedBox(height: 12),
+                          if (c.isExpenseSummary) ...[
+                            _summary(context, c),
+                            const SizedBox(height: 12),
+                            Card(
+                              child: Padding(
+                                padding: const EdgeInsets.all(16),
+                                child: Text(
+                                  'غير متوفر حاليًا: ${(c.report!['unavailable_fields'] as List? ?? []).join('، ')}.\n'
+                                  'يشمل المصاريف والرواتب والمشاريع والإهلاك والتسويات؛ الصافي لا يمثل المدفوعات النقدية وحدها.',
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                          ],
                           if ((c.report!['quality']
                                   as Map?)?['cost_complete'] ==
                               false)
@@ -90,26 +105,53 @@ class FinancialAccountingScreen extends GetView<FinancialAccountingController> {
                                     'بعض التكاليف التاريخية غير متوفرة؛ تعذر حساب الربح الكامل.',
                                     style:
                                         TextStyle(color: Color(0xFF985300)))),
-                          AccountingReportPreview(
-                              snapshot: c.report!,
-                              document: FinancialAccountingExport.document(c)),
+                          if (!c.isExpenseSummary)
+                            AccountingReportPreview(
+                                snapshot: c.report!,
+                                document:
+                                    FinancialAccountingExport.document(c)),
                           Card(
                               child: ExpansionTile(
-                                  title: const Text('تفاصيل الحركات'),
+                                  initiallyExpanded: c.isExpenseSummary,
+                                  title: Text(c.isExpenseSummary
+                                      ? 'تفصيل المصروفات'
+                                      : 'تفاصيل الحركات'),
                                   childrenPadding: const EdgeInsets.all(12),
                                   children: [
-                                _summary(context, c),
+                                if (!c.isExpenseSummary) _summary(context, c),
                                 const SizedBox(height: 12),
                                 Text(
                                     c.isExpenses
                                         ? 'اضغط على الحركة لفتح تفاصيل السند • اسحب أفقيًا لعرض الأعمدة'
-                                        : 'اضغط على بند مصروف لعرض حركاته لنفس الفترة',
+                                        : c.isExpenseSummary
+                                            ? 'اضغط على البند لعرض حركاته • اسحب أفقيًا لعرض الأعمدة'
+                                            : 'اضغط على بند مصروف لعرض حركاته لنفس الفترة',
                                     style:
                                         Theme.of(context).textTheme.bodySmall),
                                 const SizedBox(height: 8),
                                 _table(context, c),
                               ])),
                           const SizedBox(height: 12),
+                          if (c.isExpenseSummary)
+                            for (final chart
+                                in FinancialAccountingExport.document(c)
+                                    .charts) ...[
+                              AccountingReportChartView(chart: chart),
+                              const SizedBox(height: 12),
+                            ],
+                          if (c.isExpenseSummary)
+                            Card(
+                              child: ExpansionTile(
+                                title: const Text('معاينة النسخة المطبوعة'),
+                                children: [
+                                  AccountingReportPreview(
+                                      snapshot: c.report!,
+                                      document:
+                                          FinancialAccountingExport.document(
+                                              c)),
+                                ],
+                              ),
+                            ),
                           Card(
                               child: ExpansionTile(
                                   title:
@@ -211,7 +253,7 @@ class FinancialAccountingScreen extends GetView<FinancialAccountingController> {
                                         c.categoryKey = '';
                                         c.boxId = '';
                                       }))),
-                      if (c.isExpenses) ...[
+                      if (c.isExpenseReport) ...[
                         SizedBox(
                             width: width,
                             child: OutlinedButton.icon(
@@ -432,9 +474,11 @@ class FinancialAccountingScreen extends GetView<FinancialAccountingController> {
                           child: Text(values[i],
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
-                              textDirection: num.tryParse(values[i]) != null
-                                  ? TextDirection.ltr
-                                  : TextDirection.rtl,
+                              textDirection:
+                                  num.tryParse(values[i].replaceAll('%', '')) !=
+                                          null
+                                      ? TextDirection.ltr
+                                      : TextDirection.rtl,
                               style: TextStyle(
                                   fontSize: 12,
                                   color: header ? Colors.white : null,

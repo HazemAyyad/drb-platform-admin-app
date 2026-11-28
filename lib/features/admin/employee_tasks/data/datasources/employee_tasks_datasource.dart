@@ -113,6 +113,21 @@ class EmployeeTasksDatasource {
     }
   }
 
+  Future<Map<String, dynamic>> setTaskPaused({
+    required int taskId,
+    int? occurrenceId,
+    required bool paused,
+  }) async {
+    final response = await api.post('employee/task/pause', data: {
+      if (occurrenceId != null)
+        'occurrence_id': occurrenceId
+      else
+        'employee_task_id': taskId,
+      'is_paused': paused,
+    });
+    return Map<String, dynamic>.from(response.data as Map);
+  }
+
   // get employee tasks
   Future<List<EmployeeTaskModel>> getEmployeeTasks({required int page}) async {
     try {
@@ -121,7 +136,9 @@ class EmployeeTasksDatasource {
             ? EndPoints.getEmployeeTasks
             : page == 1
                 ? EndPoints.getCompletedTasks
-                : EndPoints.getCanceledTasks,
+                : page == 2
+                    ? EndPoints.getCanceledTasks
+                    : 'employee/paused/tasks',
       );
       final raw = response.data;
       if (raw is! Map) {
@@ -136,7 +153,9 @@ class EmployeeTasksDatasource {
           ? 'ongoing employee tasks'
           : page == 1
               ? 'completed employee tasks'
-              : 'canceled employee tasks';
+              : page == 2
+                  ? 'canceled employee tasks'
+                  : 'paused employee tasks';
       final listRaw = map[key];
       if (listRaw == null) {
         debugParseLog(

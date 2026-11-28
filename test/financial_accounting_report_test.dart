@@ -159,6 +159,9 @@ void main() {
         .pumpWidget(const GetMaterialApp(home: AccountingReportsScreen()));
     expect(find.text('إجمالي المبيعات'), findsOneWidget);
     expect(find.text('كشف حركات المصاريف'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('تقرير المصروفات التجميعي'), 200);
+    expect(find.text('تقرير المصروفات التجميعي'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('كشف حساب'), 200);
     expect(find.text('كشف حساب'), findsOneWidget);
     await tester.scrollUntilVisible(find.text('قائمة الدخل المفصّلة'), 200);
     expect(find.text('قائمة الدخل المفصّلة'), findsOneWidget);

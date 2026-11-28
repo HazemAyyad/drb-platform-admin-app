@@ -130,7 +130,17 @@ class _EmployeeTasksScreenState extends State<EmployeeTasksScreen> {
                 ),
               ),
             ),
-            const SliverToBoxAdapter(child: TasksViewModeBar()),
+            SliverToBoxAdapter(
+              child: Obx(
+                  () => controller.currentTab.value == controller.pausedTabIndex
+                      ? Padding(
+                          padding: EdgeInsets.symmetric(
+                              horizontal: 16.w, vertical: 12.h),
+                          child: Text('pausedEmployeeTasks'.tr,
+                              style: Theme.of(context).textTheme.titleMedium),
+                        )
+                      : const TasksViewModeBar()),
+            ),
             const EmployeeTasks(),
             SliverToBoxAdapter(child: SizedBox(height: 72.h)),
           ],
@@ -150,6 +160,7 @@ class _EmployeeTaskAppBarTabs extends StatelessWidget {
   final EmployeeTasksController controller;
 
   IconData _iconForIndex(int index) {
+    if (index == controller.pausedTabIndex) return Icons.pause_circle_outline;
     if (index == controller.archiveTabIndex) {
       return Icons.archive_outlined;
     }

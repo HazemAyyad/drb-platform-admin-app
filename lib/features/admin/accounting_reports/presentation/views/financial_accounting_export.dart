@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 import 'accounting_report_pdf.dart';
+import 'accounting_report_chart.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'package:open_filex/open_filex.dart';
@@ -76,7 +77,32 @@ class FinancialAccountingExport {
       },
       summary: c.summaryCards,
       notes: c.notes,
-      selection: c.isExpenses
+      charts: c.isExpenseSummary
+          ? [
+              AccountingReportChart(
+                title: 'أعلى المصروفات حسب صافي المبلغ',
+                series: const ['صافي المصروف'],
+                entries: [
+                  for (final row in c.maps(c.report?['top_expenses']))
+                    AccountingReportChartEntry('${row['label']}',
+                        [(row['balance'] as num?)?.toDouble()])
+                ],
+                unit: c.appliedCurrency,
+              ),
+              AccountingReportChart(
+                title: 'نسبة أعلى المصروفات من صافي الفترة',
+                series: const ['النسبة من الصافي'],
+                entries: [
+                  for (final row in c.maps(c.report?['top_expenses']))
+                    if (row['percent'] != null)
+                      AccountingReportChartEntry('${row['label']}',
+                          [(row['percent'] as num).toDouble()])
+                ],
+                unit: '%',
+              ),
+            ]
+          : const [],
+      selection: c.isExpenseReport
           ? 'المصروف: ${label(c.categories, c.applied['category_key'], 'الكل')} • الصندوق: ${label(c.boxes, c.applied['box_id'], 'الكل')} • الرصيد المدور: ${c.openingVisible ? 'محتسب' : 'غير محتسب'}'
           : 'جميع بنود الإيرادات والتكلفة والمصاريف خلال الفترة',
     );

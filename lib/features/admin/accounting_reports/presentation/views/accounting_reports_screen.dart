@@ -34,6 +34,11 @@ class AccountingReportsScreen extends StatelessWidget {
                     Icons.receipt_long_outlined,
                     AppRoutes.EXPENSEACCOUNTINGSCREEN),
                 _card(
+                    'تقرير المصروفات التجميعي',
+                    'إجمالي كل مصروف ونسبته وعدد حركاته، مع أعلى المصروفات.',
+                    Icons.pie_chart_outline,
+                    AppRoutes.EXPENSESUMMARYSCREEN),
+                _card(
                     'كشف حساب',
                     'للزبون أو المورد، مع المدين والدائن والرصيد المدوّر.',
                     Icons.account_balance_wallet_outlined,

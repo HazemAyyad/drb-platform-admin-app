@@ -20,6 +20,7 @@ class TaskDetailsEntity {
   final List<TaskAssigneeInfo> assignees;
   final String employeeName;
   final bool isCanceled;
+  final bool isPaused;
   final String? parentId;
   final List<String>? adminImg;
   final List<String>? adminVideos;
@@ -59,6 +60,7 @@ class TaskDetailsEntity {
     this.assignees = const [],
     required this.employeeName,
     required this.isCanceled,
+    this.isPaused = false,
     this.parentId,
     this.adminImg,
     this.adminVideos,
