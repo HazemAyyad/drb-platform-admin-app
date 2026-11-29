@@ -15,6 +15,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = 'com.retailplatform.admin'
+APP_LABEL = 'DRB'
 
 
 def firebase_client(config_path, project):
@@ -45,11 +46,17 @@ def verify_artifact(artifact, build_number, public=None):
     badging = subprocess.check_output([str(binaries[0]), 'dump', 'badging', str(artifact)], encoding='utf-8')
     if "package: name='"+PACKAGE+"'" not in badging or "versionCode='"+str(build_number)+"'" not in badging:
         raise ValueError('Packaged admin identity mismatch')
+    if "application-label:'"+APP_LABEL+"'" not in badging:
+        raise ValueError('Packaged admin display name mismatch')
+    with zipfile.ZipFile(artifact) as archive:
+        for resource in ['drb_crown.xml', 'drb_icon_foreground.xml', 'drb_launcher.xml']:
+            if not any(name.startswith('res/') and name.endswith('/'+resource) for name in archive.namelist()):
+                raise ValueError('Packaged master icon missing')
     if public:
         with zipfile.ZipFile(artifact) as archive:
             if json.loads(archive.read('assets/flutter_assets/assets/store_build/push.json')) != public:
                 raise ValueError('Packaged Firebase client mismatch')
-    return dict(native_identity_verified=True, firebase_client_verified=bool(public))
+    return dict(native_identity_verified=True, firebase_client_verified=bool(public), app_label=APP_LABEL, master_icon_verified=True)
 
 
 def main():
@@ -59,7 +66,7 @@ def main():
     parser.add_argument('--firebase-project', default='')
     parser.add_argument('--firebase-environment', default='staging', choices=['staging', 'production'])
     parser.add_argument('--endpoint', default='https://retail-platform.dr-bike.shop/')
-    parser.add_argument('--build-number', type=int, default=74)
+    parser.add_argument('--build-number', type=int, default=75)
     parser.add_argument('--build-preview', action='store_true')
     args = parser.parse_args()
     from urllib.parse import urlsplit

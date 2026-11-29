@@ -35,7 +35,8 @@
     <application
         android:label="@string/app_name"
         android:name="com.application.doctorbike.DoctorBikeApplication"
-        android:icon="@mipmap/ic_launcher"
+        android:icon="@mipmap/drb_launcher"
+        android:roundIcon="@mipmap/drb_launcher"
         android:usesCleartextTraffic="false"
         android:enableOnBackInvokedCallback="true">
         <meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false" />

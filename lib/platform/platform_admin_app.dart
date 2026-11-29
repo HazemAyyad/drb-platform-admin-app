@@ -68,7 +68,7 @@ class PlatformAdminApp extends StatelessWidget {
             builder: (_, __) => GetMaterialApp(
                   key: ValueKey(key),
                   navigatorKey: GlobalObjectKey<NavigatorState>('retail-$key'),
-                  title: 'retail-platform',
+                  title: 'DRB',
                   debugShowCheckedModeBanner: false,
                   locale: Locale(
                       FinalClasses.preferences.read<String>('lang') ?? 'ar'),

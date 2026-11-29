@@ -1,0 +1,14 @@
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <size android:width="108dp" android:height="108dp" />
+            <solid android:color="@android:color/transparent" />
+        </shape>
+    </item>
+    <!-- Preserve the original bike artwork; only compose a separate crown. -->
+    <item android:left="31dp" android:right="31dp" android:top="37dp" android:bottom="25dp">
+        <bitmap android:src="@mipmap/ic_launcher" android:gravity="fill" />
+    </item>
+    <item android:left="39dp" android:right="39dp" android:top="18dp" android:bottom="70dp"
+        android:drawable="@drawable/drb_crown" />
+</layer-list>
