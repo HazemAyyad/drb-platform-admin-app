@@ -8,9 +8,11 @@ import '../core/services/app_dependency_registry.dart';
 import '../core/services/initial_bindings.dart';
 import '../core/services/languague_service.dart';
 import '../core/services/user_data.dart';
+import '../core/services/employee_wifi_presence_service.dart';
 
 class LegacySessionBridge {
   static Future<void> reset({Future<void> Function()? clearDiskCache}) async {
+    await EmployeeWifiPresenceService.instance.stopNative();
     await Get.deleteAll(force: true);
     // Also remove fenix factories, which may close over an old Dio lease.
     GetInstance().resetInstance(clearRouteBindings: true);

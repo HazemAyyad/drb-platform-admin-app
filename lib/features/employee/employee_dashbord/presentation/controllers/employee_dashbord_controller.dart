@@ -73,14 +73,6 @@ class EmployeeDashbordController extends GetxController
   Future<void> refreshWifiPresencePermissions({
     bool request = false,
   }) async {
-    if (PlatformRuntime.installed) {
-      // Presence enrollment belongs to the later scoped attendance contract.
-      // Do not block the home screen on legacy native service permissions.
-      wifiPermissionsChecked.value = true;
-      wifiPermissionsReady.value = true;
-      await EmployeeWifiPresenceService.instance.stopNative();
-      return;
-    }
     if (userType != 'employee' ||
         ImpersonationState.isAdminImpersonatingEmployee) {
       wifiPermissionsChecked.value = true;
@@ -93,6 +85,7 @@ class EmployeeDashbordController extends GetxController
       wifiPermissionsBusy.value = true;
       final state = await EmployeeWifiPresenceService.instance
           .checkRequiredPermissions(request: request);
+      if (isClosed || PlatformRuntime.installed && !PlatformRuntime.valid(_workspaceLease)) return;
       wifiPermissionState.value = state;
       wifiPermissionsReady.value = state.ready;
       wifiPermissionsChecked.value = true;

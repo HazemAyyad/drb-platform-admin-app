@@ -57,8 +57,12 @@ class PlatformRuntime {
       const [
         'POST me',
         'GET app/settings',
+        'PUT app/settings',
         'GET employee/home/data',
         'POST qr-scan',
+        'POST employee/wifi-presence',
+        'GET qr-generation',
+        'GET qr-history',
         'GET employee/my/attendance/history',
         'GET admin/ui-preferences',
         'PUT admin/ui-preferences',

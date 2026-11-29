@@ -158,14 +158,8 @@ class MainActivity : FlutterFragmentActivity() {
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "start" -> {
-                        val baseUrl = call.argument<String>("baseUrl") ?: ""
-                        val token = call.argument<String>("token") ?: ""
-                        if (baseUrl.isBlank() || token.isBlank()) {
-                            result.success(false)
-                        } else {
-                            EmployeeWifiPresenceService.start(applicationContext, baseUrl, token)
-                            result.success(true)
-                        }
+                        val values = call.arguments as? Map<*, *>
+                        result.success(values != null && EmployeeWifiPresenceService.start(applicationContext, values))
                     }
                     "stop" -> {
                         EmployeeWifiPresenceService.stop(applicationContext)

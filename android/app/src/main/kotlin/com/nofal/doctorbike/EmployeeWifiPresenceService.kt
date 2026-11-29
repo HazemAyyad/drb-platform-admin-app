@@ -28,9 +28,10 @@ import java.util.TimeZone
 class EmployeeWifiPresenceService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private val executor = Executors.newSingleThreadExecutor()
-    private var running = false
-    private var apiBaseUrl: String = ""
-    private var token: String = ""
+    @Volatile private var running = false
+    @Volatile private var identity: TenantPresenceIdentity? = null
+    @Volatile private var activeConnection: HttpURLConnection? = null
+    private var expiryTask: Runnable? = null
     @Volatile private var retryAfterMillis = 0L
     private var consecutiveFailures = 0
 
@@ -50,33 +51,25 @@ class EmployeeWifiPresenceService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
+            TenantPresenceStorage.clear(this)
             stopSelf()
             return START_NOT_STICKY
         }
 
-        val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val incomingBaseUrl = intent?.getStringExtra(EXTRA_BASE_URL)
-        val incomingToken = intent?.getStringExtra(EXTRA_TOKEN)
-        if (!incomingBaseUrl.isNullOrBlank() && !incomingToken.isNullOrBlank()) {
-            if (incomingToken != token || incomingBaseUrl != apiBaseUrl) {
-                consecutiveFailures = 0
-                retryAfterMillis = 0L
-            }
-            apiBaseUrl = incomingBaseUrl
-            token = incomingToken
-            prefs.edit()
-                .putString(EXTRA_BASE_URL, apiBaseUrl)
-                .putString(EXTRA_TOKEN, token)
-                .apply()
-        } else {
-            apiBaseUrl = prefs.getString(EXTRA_BASE_URL, "") ?: ""
-            token = prefs.getString(EXTRA_TOKEN, "") ?: ""
-        }
-
-        if (apiBaseUrl.isBlank() || token.isBlank()) {
+        val incoming = TenantPresenceStorage.load(this)
+        if (incoming == null || !incoming.validAt(System.currentTimeMillis())) {
+            TenantPresenceStorage.clear(this)
             stopSelf()
             return START_NOT_STICKY
         }
+        activeConnection?.disconnect()
+        identity = incoming
+        expiryTask?.let { handler.removeCallbacks(it) }
+        expiryTask = Runnable { if (identity === incoming) stop(this) }.also {
+            handler.postDelayed(it, incoming.expiresAt - System.currentTimeMillis())
+        }
+        consecutiveFailures = 0
+        retryAfterMillis = 0L
 
         startForeground(NOTIFICATION_ID, notification())
         if (!running) {
@@ -90,56 +83,66 @@ class EmployeeWifiPresenceService : Service() {
     override fun onDestroy() {
         running = false
         handler.removeCallbacks(tick)
+        expiryTask?.let { handler.removeCallbacks(it) }
+        identity = null
+        activeConnection?.disconnect()
         executor.shutdownNow()
+        stopForeground(STOP_FOREGROUND_REMOVE)
         super.onDestroy()
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
-    private fun sendPresence() {
-        val base = apiBaseUrl.trimEnd('/')
-        if (base.isBlank() || token.isBlank()) return
-        if (System.currentTimeMillis() < retryAfterMillis) return
+    private fun current(captured: TenantPresenceIdentity): Boolean =
+        running && identity === captured && captured.validAt(System.currentTimeMillis())
 
+    private fun sendPresence() {
+        val captured = identity ?: return
+        if (!captured.validAt(System.currentTimeMillis())) {
+            stop(this)
+            return
+        }
+        if (System.currentTimeMillis() < retryAfterMillis) return
         val status = readNetworkStatus()
         executor.execute {
+            if (!current(captured)) return@execute
+            var connection: HttpURLConnection? = null
             try {
-                val url = URL("$base/employee/wifi-presence")
-                val connection = (url.openConnection() as HttpURLConnection).apply {
+                connection = (URL(captured.baseUrl + "employee/wifi-presence").openConnection() as HttpURLConnection).apply {
+                    instanceFollowRedirects = false
                     requestMethod = "POST"
                     connectTimeout = 15000
                     readTimeout = 15000
                     doOutput = true
                     setRequestProperty("Accept", "application/json")
                     setRequestProperty("Content-Type", "application/json")
-                    setRequestProperty("Authorization", "Bearer $token")
+                    setRequestProperty("Authorization", "Bearer ${captured.token}")
+                    setRequestProperty("X-Store-ID", captured.storeId)
                 }
+                activeConnection = connection
+                if (!current(captured)) return@execute
                 val body = JSONObject().apply {
                     put("connected", status.ssid != null)
                     put("network_connected", status.networkConnected)
                     put("connection_type", status.connectionType)
                     status.ssid?.let { put("ssid", it) }
                 }
-                OutputStreamWriter(connection.outputStream).use { writer ->
-                    writer.write(body.toString())
-                    writer.flush()
-                }
+                OutputStreamWriter(connection.outputStream).use { it.write(body.toString()) }
                 val code = connection.responseCode
-                val retryAfter = connection.getHeaderField("Retry-After")
-                connection.disconnect()
+                if (!current(captured)) return@execute
                 when {
-                    code in 200..299 -> {
-                        consecutiveFailures = 0
-                        retryAfterMillis = 0L
+                    code in 200..299 -> { consecutiveFailures = 0; retryAfterMillis = 0L }
+                    code == 401 || code == 403 || code == 419 -> handler.post {
+                        if (identity === captured) stop(this)
                     }
-                    code == 401 || code == 403 || code == 419 ||
-                        code == 429 || code == 502 || code == 503 || code == 504 ->
-                        pauseAfterFailure(retryAfter)
+                    else -> pauseAfterFailure(connection.getHeaderField("Retry-After"))
                 }
-                Log.d(TAG, "presence sent code=$code ssid=${status.ssid}")
-            } catch (e: Exception) {
-                pauseAfterFailure(null)
-                Log.d(TAG, "presence send failed: ${e.message}")
+                Log.d(TAG, "presence response=$code")
+            } catch (_: Exception) {
+                if (current(captured)) pauseAfterFailure(null)
+            } finally {
+                connection?.disconnect()
+                if (activeConnection === connection) activeConnection = null
             }
         }
     }
@@ -252,31 +255,28 @@ class EmployeeWifiPresenceService : Service() {
 
     companion object {
         private const val TAG = "DrBikeWifiPresence"
-        private const val PREFS = "employee_wifi_presence"
         private const val CHANNEL_ID = "dr_bike_employee_attendance_status"
         private const val NOTIFICATION_ID = 2409
         private const val INTERVAL_MS = 60_000L
-        private const val EXTRA_BASE_URL = "base_url"
-        private const val EXTRA_TOKEN = "token"
         private const val ACTION_STOP = "com.application.doctorbike.STOP_WIFI_PRESENCE"
 
-        fun start(context: Context, baseUrl: String, token: String) {
-            val intent = Intent(context, EmployeeWifiPresenceService::class.java).apply {
-                putExtra(EXTRA_BASE_URL, baseUrl)
-                putExtra(EXTRA_TOKEN, token)
-            }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                context.startForegroundService(intent)
-            } else {
-                context.startService(intent)
+        fun start(context: Context, arguments: Map<*, *>): Boolean {
+            val identity = TenantPresenceIdentity.parse(arguments, System.currentTimeMillis()) ?: return false
+            if (!TenantPresenceStorage.save(context, identity)) return false
+            return try {
+                val intent = Intent(context, EmployeeWifiPresenceService::class.java)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(intent)
+                else context.startService(intent)
+                true
+            } catch (_: Exception) {
+                TenantPresenceStorage.clear(context)
+                false
             }
         }
 
         fun stop(context: Context) {
-            val intent = Intent(context, EmployeeWifiPresenceService::class.java).apply {
-                action = ACTION_STOP
-            }
-            context.startService(intent)
+            TenantPresenceStorage.clear(context)
+            context.stopService(Intent(context, EmployeeWifiPresenceService::class.java))
         }
     }
 }

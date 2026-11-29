@@ -213,7 +213,6 @@ void main() {
         PlatformRuntime.allowedRequest('GET', 'employee/my/attendance/history'),
         isTrue);
     for (final path in [
-      'employee/wifi-presence',
       'employee/attendance/import-weekly-off-day',
       'admin/employees/1/attendance/manual-checkout'
     ]) {

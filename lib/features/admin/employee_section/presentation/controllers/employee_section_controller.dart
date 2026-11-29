@@ -1,4 +1,5 @@
 import '../../../../../core/services/admin_section_permissions.dart';
+import '../../../../../platform/tenant_scope.dart';
 import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -56,6 +57,9 @@ import '../../../../../core/helpers/app_failure_notice.dart';
 
 class EmployeeSectionController extends GetxController
     with GetTickerProviderStateMixin {
+  final _qrLease = PlatformRuntime.lease;
+  bool get _qrCurrent => !isClosed && (!PlatformRuntime.installed || PlatformRuntime.valid(_qrLease));
+  int _qrHistoryGeneration = 0;
   final PaySalaryToEmployeeUsecase paySalaryEmployee;
   final GetAllEmployeeUsecase getAllEmployeeUsecase;
   final WorkingTimesUsecase workingTimesUsecase;
@@ -1148,33 +1152,45 @@ class EmployeeSectionController extends GetxController
 
   // generate QR code
   void generateQrCode(bool isrefresh) async {
+    if (!_qrCurrent || isDialogLoading.value) return;
     isDialogLoading(true);
-    if (isrefresh || employeeService.qrGeneration.value == null) {
-      final result = await qrGenerationUsecase.call();
-      employeeService.qrGeneration.value = result;
+    try {
+      if (isrefresh || employeeService.qrGeneration.value == null) {
+        final result = await qrGenerationUsecase.call();
+        if (_qrCurrent) employeeService.qrGeneration.value = result;
+      }
+    } catch (_) {
+      if (_qrCurrent) AppFailureNotice.show(title: 'error'.tr, message: 'تعذر إنشاء كود الحضور.');
+    } finally {
+      if (_qrCurrent) isDialogLoading(false);
     }
-    isDialogLoading(false);
   }
 
   Future<void> loadQrHistory({int page = 1, int perPage = 20}) async {
+    final generation = ++_qrHistoryGeneration;
+    bool active() => _qrCurrent && generation == _qrHistoryGeneration;
     try {
+      if (!active()) return;
       isQrHistoryLoading(true);
       final result = await qrHistoryUsecase.call(page: page, perPage: perPage);
+      if (!active()) return;
       employeeService.qrHistory.assignAll(result.items);
     } on Failure catch (e) {
+      if (!active()) return;
       employeeService.qrHistory.clear();
       AppFailureNotice.show(
         title: 'error'.tr,
         message: e.errMessage,
       );
     } catch (e) {
+      if (!active()) return;
       employeeService.qrHistory.clear();
       AppFailureNotice.show(
         title: 'error'.tr,
         message: e.toString(),
       );
     } finally {
-      isQrHistoryLoading(false);
+      if (active()) isQrHistoryLoading(false);
     }
   }
 
@@ -1321,6 +1337,7 @@ class EmployeeSectionController extends GetxController
   final GlobalKey qrKey = GlobalKey();
   Future<void> downloadQr() async {
     try {
+      if (!_qrCurrent) return;
       await WidgetsBinding.instance.endOfFrame;
 
       RenderRepaintBoundary boundary =
@@ -1331,12 +1348,14 @@ class EmployeeSectionController extends GetxController
           await image.toByteData(format: ui.ImageByteFormat.png);
 
       Uint8List pngBytes = byteData!.buffer.asUint8List();
+      if (!_qrCurrent) return;
 
       await ImageGallerySaverPlus.saveImage(
         pngBytes,
         quality: 100,
         name: "employee_qr_${DateTime.now().millisecondsSinceEpoch}",
       );
+      if (!_qrCurrent) return;
 
       AppSuccessNotice.show(
         title: "نجاح ✅",

@@ -14,6 +14,7 @@ import 'final_classes.dart';
 import 'impersonation_state.dart';
 import 'initial_bindings.dart';
 import '../../platform/tenant_scope.dart';
+import '../../platform/employee_presence_binding.dart';
 
 class EmployeeWifiPresenceService {
   EmployeeWifiPresenceService._();
@@ -29,6 +30,8 @@ class EmployeeWifiPresenceService {
   Timer? _timer;
   bool _running = false;
   bool _sending = false;
+  int _generation = 0;
+  TenantLease? _activeLease;
 
   Future<WifiPresencePermissionState> checkRequiredPermissions({
     bool request = false,
@@ -68,17 +71,18 @@ class EmployeeWifiPresenceService {
   Future<void> openPermissionSettings() => openAppSettings();
 
   void start() {
-    // Native background identity has not been made tenant-aware yet.
-    if (PlatformRuntime.installed) return;
+    if (PlatformRuntime.installed && EmployeePresenceBinding.capture() == null) return;
     if (userType != 'employee' ||
         ImpersonationState.isAdminImpersonatingEmployee ||
-        _running) {
+        (_running && (!PlatformRuntime.installed || identical(_activeLease, PlatformRuntime.lease)))) {
       if (ImpersonationState.isAdminImpersonatingEmployee) {
         stopNative();
       }
       return;
     }
     _running = true;
+    _activeLease = PlatformRuntime.lease;
+    _generation++;
     if (!kIsWeb && Platform.isAndroid) {
       _startNativeForegroundService();
       return;
@@ -90,7 +94,10 @@ class EmployeeWifiPresenceService {
   }
 
   void stop() {
+    _generation++;
     _running = false;
+    _sending = false;
+    _activeLease = null;
     _timer?.cancel();
     _timer = null;
   }
@@ -99,20 +106,33 @@ class EmployeeWifiPresenceService {
     stop();
     if (kIsWeb || !Platform.isAndroid) return;
     try {
-      await _nativeChannel.invokeMethod<bool>('stop');
-    } catch (_) {}
+      final stopped = await _nativeChannel.invokeMethod<bool>('stop');
+      if (PlatformRuntime.installed && stopped != true) throw StateError('presence_cleanup_failed');
+    } catch (_) {
+      if (PlatformRuntime.installed) rethrow;
+    }
   }
 
   Future<void> _startNativeForegroundService() async {
     if (kIsWeb || !Platform.isAndroid) return;
+    final generation = _generation;
     try {
+      if (PlatformRuntime.installed) {
+        final binding = EmployeePresenceBinding.capture();
+        if (binding == null || !binding.current) return;
+        final started = await _nativeChannel.invokeMethod<bool>('start', binding.arguments);
+        if (generation == _generation && started != true) _running = false;
+        return;
+      }
       final token = await _readToken();
       if (token.isEmpty) return;
       await _nativeChannel.invokeMethod<bool>('start', {
         'baseUrl': EndPoints.baserUrl,
         'token': token,
       });
-    } catch (_) {}
+    } catch (_) {
+      if (generation == _generation) _running = false;
+    }
   }
 
   Future<String> _readToken() async {
@@ -125,17 +145,21 @@ class EmployeeWifiPresenceService {
   }
 
   Future<void> sendOnce() async {
-    if (PlatformRuntime.installed) return;
+    final captured = PlatformRuntime.lease;
+    if (PlatformRuntime.installed && EmployeePresenceBinding.capture() == null) return;
     if (userType != 'employee' ||
         ImpersonationState.isAdminImpersonatingEmployee ||
         _sending) {
       return;
     }
     _sending = true;
+    final generation = _generation;
     try {
-      final status = await _readWifiStatus();
       if (!Get.isRegistered<DioConsumer>()) return;
-      await Get.find<DioConsumer>().post(
+      final api = Get.find<DioConsumer>();
+      final status = await _readWifiStatus();
+      if (PlatformRuntime.installed && !PlatformRuntime.valid(captured)) return;
+      await api.post(
         EndPoints.employeeWifiPresence,
         data: {
           'connected': status.connected,
@@ -147,7 +171,7 @@ class EmployeeWifiPresenceService {
     } catch (_) {
       // Presence is best-effort; UI will turn stale/red if heartbeats stop.
     } finally {
-      _sending = false;
+      if (generation == _generation) _sending = false;
     }
   }
 

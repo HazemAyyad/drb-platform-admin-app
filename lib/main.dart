@@ -12,6 +12,7 @@ import 'platform/platform_session.dart';
 import 'platform/tenant_scope.dart';
 import 'branding/store_branding.dart';
 import 'platform/platform_push.dart';
+import 'core/services/employee_wifi_presence_service.dart';
 
 void main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -41,7 +42,10 @@ void main(List<String> args) async {
         final push = PlatformPush(config,
             current: () => session.pushBinding,
             register: session.registerPushDevice);
-        PlatformRuntime.onBeforeTenantClear = push.clear;
+        PlatformRuntime.onBeforeTenantClear = () async {
+          await EmployeeWifiPresenceService.instance.stopNative();
+          await push.clear();
+        };
         session.addListener(push.refresh);
         await push.start();
       } catch (_) {

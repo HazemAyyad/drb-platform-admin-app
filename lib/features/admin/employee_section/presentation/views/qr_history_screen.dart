@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:get/get.dart';
+import 'package:qr_flutter/qr_flutter.dart';
+import '../../../../../platform/tenant_scope.dart';
+import '../../../../../platform/attendance_qr_preview.dart';
 
 import '../../../../../core/services/theme_service.dart';
 import '../../../../../core/utils/app_colors.dart';
@@ -57,7 +60,9 @@ class _QrHistoryScreenState extends State<QrHistoryScreen> {
           itemBuilder: (context, index) {
             final it = items[index];
             return InkWell(
-              onTap: it.qrImageUrl == null
+              onTap: PlatformRuntime.installed
+                  ? () => Get.to(() => AttendanceQrPreview(code: it.codeText))
+                  : it.qrImageUrl == null
                   ? null
                   : () => Get.to(
                         () => FullScreenZoomImage(imageUrl: it.qrImageUrl!),
@@ -78,7 +83,9 @@ class _QrHistoryScreenState extends State<QrHistoryScreen> {
                     SizedBox(
                       width: 72.w,
                       height: 72.w,
-                      child: it.qrImageUrl == null
+                      child: PlatformRuntime.installed
+                          ? QrImageView(data: it.codeText, backgroundColor: Colors.white)
+                          : it.qrImageUrl == null
                           ? Container(
                               color: Colors.white,
                               child: const Icon(Icons.qr_code_2),
@@ -117,7 +124,7 @@ class _QrHistoryScreenState extends State<QrHistoryScreen> {
                         ],
                       ),
                     ),
-                    if (it.qrImageUrl != null) ...[
+                    if (PlatformRuntime.installed || it.qrImageUrl != null) ...[
                       SizedBox(width: 8.w),
                       Icon(
                         Icons.open_in_full,
