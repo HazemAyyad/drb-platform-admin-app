@@ -177,4 +177,60 @@ void main() {
           isFalse);
     }
   });
+
+  test('reminders and suggestions admit only bounded audited contracts',
+      () async {
+    await fixture.login();
+    for (final route in [
+      'GET employee/reminders',
+      'GET employee/suggestions',
+      'POST employee/suggestions',
+      'POST employee/reminders/1/done',
+      'POST employee/reminders/2/snooze',
+      'PUT employee/suggestions/1',
+      'DELETE employee/suggestions/1',
+      'GET employee-reminders',
+      'POST employee-reminders',
+      'PUT employee-reminders/1',
+      'DELETE employee-reminders/1',
+      'GET employee-reminders/1/history',
+      'GET admin/employee-suggestions',
+      'PUT admin/employee-suggestions/1'
+    ]) {
+      final split = route.indexOf(' ');
+      expect(
+          EmployeeOperationRequests.allows(
+              route.substring(0, split), route.substring(split + 1)),
+          isTrue);
+    }
+    for (final route in [
+      'PUT employee/reminders/1',
+      'POST employee/reminders/0/done',
+      'POST employee/reminders/1/done/extra',
+      'PUT employee/suggestions/../1',
+      'DELETE admin/employee-suggestions/1',
+      'GET employee-reminders/0/history'
+    ]) {
+      final split = route.indexOf(' ');
+      expect(
+          EmployeeOperationRequests.allows(
+              route.substring(0, split), route.substring(split + 1)),
+          isFalse);
+    }
+    final pool = EmployeeOperationRequests.current;
+    expect(
+        pool.prepare(
+            RequestOptions(path: 'employee-reminders/1/history', method: 'GET'),
+            'employee-reminders/1/history'),
+        isNull);
+    final request = RequestOptions(
+        path: 'employee/suggestions',
+        method: 'POST',
+        data: {'message': 'Idea'});
+    final nonce = pool.prepare(request, 'employee/suggestions');
+    expect(nonce, isA<String>());
+    expect(pool.prepare(request, 'employee/suggestions'), nonce);
+    pool.complete(request);
+    expect(pool.prepare(request, 'employee/suggestions'), isNot(nonce));
+  });
 }

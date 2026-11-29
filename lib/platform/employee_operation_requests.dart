@@ -8,6 +8,9 @@ import 'employee_management_routes.dart';
 /// discarded on logout. A successful response ends the logical operation.
 class EmployeeOperationRequests {
   static const routes = <String>{
+    'GET employee/reminders',
+    'GET employee/suggestions',
+    'POST employee/suggestions',
     'GET admin/notifications',
     'GET admin/notifications/unread-count',
     'POST admin/notifications/mark-all-read',
@@ -66,6 +69,8 @@ class EmployeeOperationRequests {
   static bool allows(String method, String path) =>
       routes.contains('$method $path') ||
       EmployeeManagementRoutes.allows(method, path) ||
+      RegExp(r'^(?:POST employee/reminders/[1-9][0-9]{0,17}/(?:done|snooze)|(?:PUT|DELETE) employee/suggestions/[1-9][0-9]{0,17})$')
+          .hasMatch('$method $path') ||
       RegExp(r'^(?:POST admin/notifications/[1-9][0-9]{0,17}/read|DELETE admin/notifications/[1-9][0-9]{0,17})$')
           .hasMatch('$method $path') ||
       RegExp(r'^GET employee/payroll/receipts/[1-9][0-9]{0,17}$')
