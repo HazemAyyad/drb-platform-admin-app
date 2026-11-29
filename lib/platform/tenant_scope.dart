@@ -58,6 +58,8 @@ class PlatformRuntime {
         'POST me',
         'GET app/settings',
         'GET employee/home/data',
+        'POST qr-scan',
+        'GET employee/my/attendance/history',
         'GET admin/ui-preferences',
         'PUT admin/ui-preferences',
         'POST update/profile',

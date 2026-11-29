@@ -6,6 +6,7 @@ import '../../../../../core/helpers/json_safe_parser.dart';
 import '../../../../../core/errors/error_model.dart';
 import '../../../../../core/errors/expentions.dart';
 import '../../../../../platform/tenant_scope.dart';
+import '../../../../../platform/employee_attendance_scope.dart';
 import '../../../../admin/employee_section/data/models/employee_attendance_history_model.dart';
 import '../models/dashbord_employee_details_model.dart';
 
@@ -94,6 +95,7 @@ class EmployeeDashbordDatasource {
     DateTime? fromDate,
     DateTime? toDate,
   }) async {
+    final scope = EmployeeAttendanceScope.capture();
     try {
       String fmt(DateTime d) =>
           '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
@@ -105,6 +107,7 @@ class EmployeeDashbordDatasource {
         },
       );
       final raw = response.data;
+      scope.validateHistory(raw);
       try {
         return EmployeeAttendanceHistoryResult.fromJson(asMap(raw));
       } on FormatException catch (e) {

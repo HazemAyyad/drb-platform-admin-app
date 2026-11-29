@@ -10,11 +10,15 @@ import '../../../../../core/services/employee_attendance_persistent_notification
 import '../../../employee_dashbord/presentation/controllers/employee_dashbord_controller.dart';
 import '../../data/models/qr_scan_result.dart';
 import '../../domain/usecases/qr_scan_usecase.dart';
+import '../../../../../platform/employee_attendance_scope.dart';
 
 class QrCodeController extends GetxController {
   QrCodeController({required this.qrScanUsecase});
 
   final QrScanUsecase qrScanUsecase;
+  final _scope = EmployeeAttendanceScope.capture();
+  StreamSubscription<Barcode>? _scanSubscription;
+  bool get _active => !isClosed && _scope.current;
 
   QRViewController? controller;
 
@@ -30,9 +34,12 @@ class QrCodeController extends GetxController {
       await Permission.camera.request();
     }
 
+    if (!_active) {
+      return;
+    }
     this.controller = controller;
-    controller.scannedDataStream.listen((scanData) {
-      if (_scanInFlight) return;
+    _scanSubscription = controller.scannedDataStream.listen((scanData) {
+      if (_scanInFlight || !_active) return;
       scannedData.value = scanData;
       unawaited(qrScan());
       controller.pauseCamera();
@@ -44,7 +51,7 @@ class QrCodeController extends GetxController {
 
   Future<void> qrScan() async {
     final code = scannedData.value?.code;
-    if (code == null || code.isEmpty || _scanInFlight) return;
+    if (code == null || code.isEmpty || _scanInFlight || !_active) return;
 
     _scanInFlight = true;
     idQrCodeScan(true);
@@ -52,6 +59,7 @@ class QrCodeController extends GetxController {
       final result = await qrScanUsecase.call(qrData: code);
       await result.fold<Future<void>>(
         (failure) async {
+          if (!_active || Get.context == null) return;
           Helpers.showCustomDialogError(
             context: Get.context!,
             title: failure.errMessage,
@@ -59,12 +67,18 @@ class QrCodeController extends GetxController {
           );
         },
         (success) async {
+          if (!_active) return;
           final dashboard = Get.find<EmployeeDashbordController>();
           await dashboard.refreshTodayAttendance(silent: false);
+          if (!_active) return;
           await _syncPersistentAfterScan(dashboard, success);
+          if (!_active) return;
 
           Get.back();
           await Future<void>.delayed(const Duration(milliseconds: 300));
+          // The scanner has deliberately closed; its success belongs to the
+          // same live workspace, not to the scanner controller's lifetime.
+          if (!_scope.current || Get.context == null) return;
           if (Get.isDialogOpen == true) {
             Get.back();
           }
@@ -92,7 +106,7 @@ class QrCodeController extends GetxController {
       );
     } finally {
       _scanInFlight = false;
-      idQrCodeScan(false);
+      if (_active) idQrCodeScan(false);
     }
   }
 
@@ -100,6 +114,8 @@ class QrCodeController extends GetxController {
     EmployeeDashbordController dashboard,
     QrScanResult success,
   ) async {
+    // The native notification is enabled only with its later tenant contract.
+    if (_scope.platform) return;
     final inside = success.scan == 'in'
         ? true
         : success.scan == 'out'
@@ -114,5 +130,13 @@ class QrCodeController extends GetxController {
       isInside: inside,
       todayDay: dashboard.todayAttendance.value,
     );
+  }
+
+  @override
+  void onClose() {
+    _scanSubscription?.cancel();
+    // QRView owns disposal of its native controller.
+    controller = null;
+    super.onClose();
   }
 }

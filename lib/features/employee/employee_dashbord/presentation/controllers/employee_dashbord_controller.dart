@@ -118,7 +118,9 @@ class EmployeeDashbordController extends GetxController
   }
 
   Future<void> refreshTodayAttendance({bool silent = false}) async {
-    if (PlatformRuntime.installed) return;
+    bool active() => !isClosed &&
+        (!PlatformRuntime.installed || PlatformRuntime.valid(_workspaceLease));
+    if (!active()) return;
     if (_attendanceRefreshRunning) return;
     _attendanceRefreshRunning = true;
     final previous = todayAttendance.value;
@@ -127,9 +129,12 @@ class EmployeeDashbordController extends GetxController
       final now = DateTime.now();
       final start = DateTime(now.year, now.month, now.day);
       final res = await getMyAttendanceHistoryUsecase.call(
-        fromDate: start,
+        fromDate: PlatformRuntime.installed
+            ? start.subtract(const Duration(days: 1))
+            : start,
         toDate: start,
       );
+      if (!active()) return;
       final key = DateFormat('yyyy-MM-dd').format(start);
       EmployeeAttendanceDay? match;
       for (final d in res.days) {
@@ -138,18 +143,28 @@ class EmployeeDashbordController extends GetxController
           break;
         }
       }
+      if (PlatformRuntime.installed &&
+          match?.currentlyIn != true && res.employee.currentlyInToday) {
+        for (final day in res.days) {
+          if (day.currentlyIn) match = day;
+        }
+      }
       todayAttendance.value = match;
       _syncWorkSessionFromAttendance(match, previous: previous);
     } on Failure {
+      if (!active() || PlatformRuntime.installed) return;
       todayAttendance.value = null;
       _clearStaleWorkSessionIfNeeded();
     } catch (_) {
+      if (!active() || PlatformRuntime.installed) return;
       todayAttendance.value = null;
       _clearStaleWorkSessionIfNeeded();
     } finally {
       _attendanceRefreshRunning = false;
-      if (!silent) todayAttendanceLoading.value = false;
-      _syncPersistentAttendanceNotification();
+      if (active()) {
+        if (!silent) todayAttendanceLoading.value = false;
+        _syncPersistentAttendanceNotification();
+      }
     }
   }
 
@@ -174,7 +189,6 @@ class EmployeeDashbordController extends GetxController
   ForegroundPoller? _attendanceLiveTimer;
 
   void _startAttendanceLiveRefresh() {
-    if (PlatformRuntime.installed) return;
     _attendanceLiveTimer?.dispose();
     _attendanceLiveTimer = ForegroundPoller(
       interval: const Duration(seconds: 60),

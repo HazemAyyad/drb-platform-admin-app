@@ -8,10 +8,13 @@ import '../../../../admin/employee_section/presentation/controllers/attendance_h
 import '../../domain/usecases/get_my_attendance_history_usecase.dart';
 
 import '../../../../../core/helpers/app_failure_notice.dart';
+import '../../../../../platform/employee_attendance_scope.dart';
 class MyAttendanceHistoryController extends GetxController {
   MyAttendanceHistoryController({required this.getMyAttendanceHistoryUsecase});
 
   final GetMyAttendanceHistoryUsecase getMyAttendanceHistoryUsecase;
+  final _scope = EmployeeAttendanceScope.capture();
+  int _requestGeneration = 0;
 
   final RxBool isLoading = false.obs;
   final Rxn<EmployeeAttendanceHistoryResult> result = Rxn();
@@ -26,26 +29,33 @@ class MyAttendanceHistoryController extends GetxController {
   }
 
   Future<void> load() async {
+    final generation = ++_requestGeneration;
+    bool active() => !isClosed && _scope.current &&
+        generation == _requestGeneration;
     try {
+      if (!active()) return;
       isLoading.value = true;
-      result.value = await getMyAttendanceHistoryUsecase.call(
+      final loaded = await getMyAttendanceHistoryUsecase.call(
         fromDate: fromDate,
         toDate: toDate,
       );
+      if (active()) result.value = loaded;
     } on Failure catch (e) {
+      if (!active()) return;
       result.value = null;
       AppFailureNotice.show(
         title: 'error'.tr,
         message: e.errMessage,
       );
     } catch (e) {
+      if (!active()) return;
       result.value = null;
       AppFailureNotice.show(
         title: 'error'.tr,
         message: e.toString(),
       );
     } finally {
-      isLoading.value = false;
+      if (active()) isLoading.value = false;
     }
   }
 
@@ -56,7 +66,7 @@ class MyAttendanceHistoryController extends GetxController {
       lastDate: DateTime.now().add(const Duration(days: 1)),
       initialDateRange: DateTimeRange(start: fromDate, end: toDate),
     );
-    if (picked != null) {
+    if (picked != null && !isClosed && _scope.current) {
       fromDate = picked.start;
       toDate = picked.end;
       await load();

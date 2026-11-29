@@ -136,7 +136,6 @@ void main() {
     expect(
         PlatformRuntime.allowedRequest('PUT', 'admin/ui-preferences'), isTrue);
     for (final path in [
-      'qr-scan',
       'employee/wifi-presence',
       'employee/task/submit',
       'employee/add/loan/order'
