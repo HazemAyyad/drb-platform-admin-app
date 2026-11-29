@@ -52,6 +52,39 @@ void main() {
   });
 
   test(
+      'path capabilities survive absent query strings and retain session isolation',
+      () {
+    activate('a', 'session-a');
+    final signature = List.filled(64, 'a').join();
+    final path =
+        'platform-media/a/session-a/1900000000/$signature/EmployeeTasksImages/proof.png';
+    expect(PlatformRuntime.ownsPrivateMediaPath(path), isTrue);
+    expect(
+        PlatformRuntime.ownsPrivateMediaPath(
+            path.replaceFirst('session-a', 'session-b')),
+        isFalse);
+    expect(
+        PlatformRuntime.ownsPrivateMediaPath(
+            path.replaceFirst(signature, 'bad')),
+        isFalse);
+    expect(
+        PlatformRuntime.ownsPrivateMediaPath(
+            path.replaceFirst('1900000000', 'bad')),
+        isFalse);
+    expect(
+        PlatformRuntime.ownsPrivateMediaPath(
+            path.replaceFirst('proof.png', '../proof.png')),
+        isFalse);
+    final shared =
+        PlatformNetworkGuard.connectionProxyFor(PlatformRuntime.lease);
+    expect(shared(Uri.parse('https://platform.example/api/$path')), 'DIRECT');
+    PlatformRuntime.invalidate();
+    activate('b', 'session-b');
+    expect(() => shared(Uri.parse('https://platform.example/api/$path')),
+        throwsA(isA<SocketException>()));
+  });
+
+  test(
       'media transport rejects mutation, traversal, extra folders and token-less leases',
       () {
     activate('a', 'session-a');

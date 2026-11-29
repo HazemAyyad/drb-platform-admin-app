@@ -229,12 +229,15 @@ class PlatformRuntime {
     final captured = lease;
     if (!valid(captured) || !captured!.token.startsWith('rtp_')) return false;
     final segments = path.split('/');
+    final pathCapability = segments.length >= 7 &&
+        RegExp(r'^\d+$').hasMatch(segments[3]) &&
+        RegExp(r'^[a-f0-9]{64}$').hasMatch(segments[4]);
     return segments.length >= 5 &&
         segments[0] == 'platform-media' &&
         segments[1] == captured.storeId &&
         segments[2] == captured.token.substring(4).split('.').first &&
         RegExp(r'^(?:EmployeeImages|EmployeeDocumetImages|EmployeeTasksImages|AdminEmployeeTasksImages|EmployeeSubTasks/(?:EmployeeImages|AdminImages)|employeeTasksAudio|EmployeeSignatures/(?:Originals|Processed)|SalaryReceipts/(?:SignatureOriginals|Signatures))/[A-Za-z0-9_-][A-Za-z0-9_.-]{0,254}$')
-            .hasMatch(segments.skip(3).join('/'));
+            .hasMatch(segments.skip(pathCapability ? 5 : 3).join('/'));
   }
 
   static Dio unavailableMediaClient() {
