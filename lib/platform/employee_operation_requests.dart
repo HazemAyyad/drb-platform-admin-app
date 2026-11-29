@@ -7,6 +7,9 @@ import 'tenant_scope.dart';
 /// discarded on logout. A successful response ends the logical operation.
 class EmployeeOperationRequests {
   static const routes = <String>{
+    'GET admin/notifications',
+    'GET admin/notifications/unread-count',
+    'POST admin/notifications/mark-all-read',
     'GET employee/performance',
     'GET get/attendance/details',
     'GET employee/notifications',
@@ -61,6 +64,8 @@ class EmployeeOperationRequests {
   final Map<String, String> _pending = {};
   static bool allows(String method, String path) =>
       routes.contains('$method $path') ||
+      RegExp(r'^(?:POST admin/notifications/[1-9][0-9]{0,17}/read|DELETE admin/notifications/[1-9][0-9]{0,17})$')
+          .hasMatch('$method $path') ||
       RegExp(r'^GET employee/payroll/receipts/[1-9][0-9]{0,17}$')
           .hasMatch('$method $path') ||
       RegExp(r'^(?:POST employee/payroll/receipts/[1-9][0-9]{0,17}/(?:acknowledge|dispute)|(?:PATCH|DELETE) employee/signatures/[1-9][0-9]{0,17}|POST employee/notifications/[1-9][0-9]{0,17}/read|DELETE employee/notifications/[1-9][0-9]{0,17})$')
