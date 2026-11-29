@@ -24,6 +24,13 @@ class EmployeeManagementRoutes {
     'GET employee/task/performance',
   };
   static const writes = <String>{
+    'POST permissions/grant-policy',
+    'POST create/employee',
+    'POST edit/employee',
+    'POST employee/change-password',
+    'POST delete/employee',
+    'POST suspend/employee',
+    'POST restore/suspended/employee',
     'POST create/employee/task',
     'POST create/employee/task/v2',
     'POST edit/employee/task',
@@ -36,11 +43,13 @@ class EmployeeManagementRoutes {
   };
   static bool isRead(String method, String path) =>
       reads.contains('$method $path') ||
-      RegExp(r'^GET (?:payroll/(?:periods|batches|receipts)/[1-9][0-9]{0,17}|employees/[1-9][0-9]{0,17}/(?:activity-logs|advances)|payroll/verify/[a-f0-9]{64})$')
+      RegExp(r'^GET (?:payroll/(?:periods|batches|receipts)/[1-9][0-9]{0,17}|employees/[1-9][0-9]{0,17}/(?:activity-logs|advances|permission-context)|payroll/verify/[a-f0-9]{64})$')
           .hasMatch('$method $path');
   static bool allows(String method, String path) =>
       isRead(method, path) ||
       writes.contains('$method $path') ||
+      RegExp(r'^PATCH (?:employees/[1-9][0-9]{0,17}/permissions|admin/employees/[1-9][0-9]{0,17}/permission-delegation)$')
+          .hasMatch('$method $path') ||
       RegExp(r'^POST employees/[1-9][0-9]{0,17}/advances$')
           .hasMatch('$method $path');
 }

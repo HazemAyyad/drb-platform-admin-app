@@ -165,8 +165,8 @@ void main() {
     expect(pool.prepare(pay, 'payroll/pay'), isNot(id));
     for (final route in [
       'POST employee/tasks/clear',
-      'POST create/employee',
-      'POST employee/change-password',
+      'POST create/employee/as-admin',
+      'POST employee/change-password/other',
       'POST employees/0/advances',
       'GET payroll/periods/../1'
     ]) {
