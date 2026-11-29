@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:uuid/uuid.dart';
 import 'tenant_scope.dart';
+import 'employee_management_routes.dart';
 
 /// Pending keys live inside the lease, survive a controller rebuild, and are
 /// discarded on logout. A successful response ends the logical operation.
@@ -64,6 +65,7 @@ class EmployeeOperationRequests {
   final Map<String, String> _pending = {};
   static bool allows(String method, String path) =>
       routes.contains('$method $path') ||
+      EmployeeManagementRoutes.allows(method, path) ||
       RegExp(r'^(?:POST admin/notifications/[1-9][0-9]{0,17}/read|DELETE admin/notifications/[1-9][0-9]{0,17})$')
           .hasMatch('$method $path') ||
       RegExp(r'^GET employee/payroll/receipts/[1-9][0-9]{0,17}$')
@@ -77,6 +79,7 @@ class EmployeeOperationRequests {
     final route = '${options.method} $path';
     if (!allows(options.method, path) ||
         options.method == 'GET' ||
+        EmployeeManagementRoutes.isRead(options.method, path) ||
         reads.contains(route)) {
       return null;
     }

@@ -138,4 +138,43 @@ void main() {
           isFalse);
     }
   });
+
+  test('management reads do not allocate operation keys and payroll writes do',
+      () async {
+    await fixture.login();
+    final pool = EmployeeOperationRequests.current;
+    expect(
+        pool.prepare(
+            RequestOptions(path: 'payroll/preview', method: 'POST', data: {
+              'month': '2026-11',
+              'employee_ids': [1]
+            }),
+            'payroll/preview'),
+        isNull);
+    final pay = RequestOptions(path: 'payroll/pay', method: 'POST', data: {
+      'month': '2026-11',
+      'box_id': 1,
+      'items': [
+        {'employee_id': 1, 'amount_paid': 60}
+      ]
+    });
+    final id = pool.prepare(pay, 'payroll/pay');
+    expect(id, isA<String>());
+    expect(pool.prepare(pay, 'payroll/pay'), id);
+    pool.complete(pay);
+    expect(pool.prepare(pay, 'payroll/pay'), isNot(id));
+    for (final route in [
+      'POST employee/tasks/clear',
+      'POST create/employee',
+      'POST employee/change-password',
+      'POST employees/0/advances',
+      'GET payroll/periods/../1'
+    ]) {
+      final split = route.indexOf(' ');
+      expect(
+          EmployeeOperationRequests.allows(
+              route.substring(0, split), route.substring(split + 1)),
+          isFalse);
+    }
+  });
 }

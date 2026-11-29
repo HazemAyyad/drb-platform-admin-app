@@ -1,0 +1,46 @@
+/// Audited admin/delegated employee contracts. Server permissions remain authoritative.
+class EmployeeManagementRoutes {
+  static const reads = <String>{
+    'GET employees',
+    'GET employees/suspended',
+    'GET all/permissions',
+    'POST employee/permissions',
+    'GET working/times',
+    'GET financial/dues',
+    'POST show/employee/financial/details',
+    'POST get/employee/financial/data/report',
+    'GET employee/logs',
+    'GET employee/attendance/history',
+    'GET employee-attendance/reports',
+    'GET payroll/employees',
+    'GET payroll/boxes',
+    'POST payroll/preview',
+    'GET payroll/periods',
+    'GET payroll/report',
+    'GET employee/completed/tasks',
+    'GET employee/ongoing/tasks',
+    'GET employee/canceled/tasks',
+    'GET employee/paused/tasks',
+    'GET employee/task/performance',
+  };
+  static const writes = <String>{
+    'POST create/employee/task',
+    'POST create/employee/task/v2',
+    'POST edit/employee/task',
+    'POST employee/task/pause',
+    'POST cancel/employee/task',
+    'POST restore/employee/task',
+    'POST cancel/employee/task/with/repetition',
+    'POST payroll/pay',
+    'POST pay/employee/salary',
+  };
+  static bool isRead(String method, String path) =>
+      reads.contains('$method $path') ||
+      RegExp(r'^GET (?:payroll/(?:periods|batches|receipts)/[1-9][0-9]{0,17}|employees/[1-9][0-9]{0,17}/(?:activity-logs|advances)|payroll/verify/[a-f0-9]{64})$')
+          .hasMatch('$method $path');
+  static bool allows(String method, String path) =>
+      isRead(method, path) ||
+      writes.contains('$method $path') ||
+      RegExp(r'^POST employees/[1-9][0-9]{0,17}/advances$')
+          .hasMatch('$method $path');
+}

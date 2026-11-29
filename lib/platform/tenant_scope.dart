@@ -233,7 +233,7 @@ class PlatformRuntime {
         segments[0] == 'platform-media' &&
         segments[1] == captured.storeId &&
         segments[2] == captured.token.substring(4).split('.').first &&
-        RegExp(r'^(?:EmployeeImages|EmployeeTasksImages|AdminEmployeeTasksImages|EmployeeSubTasks/(?:EmployeeImages|AdminImages)|employeeTasksAudio|EmployeeSignatures/(?:Originals|Processed)|SalaryReceipts/(?:SignatureOriginals|Signatures))/[A-Za-z0-9_-][A-Za-z0-9_.-]{0,254}$')
+        RegExp(r'^(?:EmployeeImages|EmployeeDocumetImages|EmployeeTasksImages|AdminEmployeeTasksImages|EmployeeSubTasks/(?:EmployeeImages|AdminImages)|employeeTasksAudio|EmployeeSignatures/(?:Originals|Processed)|SalaryReceipts/(?:SignatureOriginals|Signatures))/[A-Za-z0-9_-][A-Za-z0-9_.-]{0,254}$')
             .hasMatch(segments.skip(3).join('/'));
   }
 
