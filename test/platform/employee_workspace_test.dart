@@ -136,8 +136,8 @@ void main() {
     expect(
         PlatformRuntime.allowedRequest('PUT', 'admin/ui-preferences'), isTrue);
     for (final path in [
-      'employee/task/submit',
-      'employee/add/loan/order'
+      'employee/attendance/import-weekly-off-day',
+      'platform/auth/login'
     ]) {
       expect(PlatformRuntime.allowedRequest('POST', path), isFalse);
     }

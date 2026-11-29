@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'platform_environment.dart';
 import '../branding/store_branding.dart';
+import 'employee_operation_requests.dart';
 
 class TenantLease {
   TenantLease(
@@ -75,6 +76,8 @@ class PlatformRuntime {
         'POST platform-realtime/auth',
         'GET platform-support/conversations',
       ].contains('$method $path') ||
+      EmployeeOperationRequests.allows(method, path) ||
+      method == 'GET' && ownsPrivateMediaPath(path) ||
       method == 'GET' &&
           RegExp(r'^platform-support/conversations/[1-9][0-9]*$')
               .hasMatch(path) ||
@@ -147,18 +150,26 @@ class PlatformRuntime {
             'authorization',
             'x-store-id',
             'x-store-uuid',
-            'x-tenant-id'
+            'x-tenant-id',
+            'x-operation-id'
           ].contains(entry.key.toLowerCase()))
             entry.key: entry.value,
         'Authorization': 'Bearer ${captured.token}',
         'X-Store-ID': captured.storeId,
       };
+      try {
+        final id = EmployeeOperationRequests.current.prepare(options, relative);
+        if (id != null) options.headers['X-Operation-ID'] = id;
+      } catch (_) {
+        return handler.reject(_stale(options));
+      }
       options.cancelToken = captured.cancellation;
       handler.next(options);
     }, onResponse: (response, handler) {
       if (!valid(captured)) {
         return handler.reject(_stale(response.requestOptions));
       }
+      EmployeeOperationRequests.current.complete(response.requestOptions);
       handler.next(response);
     }, onError: (error, handler) async {
       if (!valid(captured)) return handler.reject(_stale(error.requestOptions));
@@ -213,13 +224,24 @@ class PlatformRuntime {
     return dio;
   }
 
-  /// Media and integrations stay disabled until the server's tenant audit.
-  static Dio unavailableMediaClient() => Dio()
-    ..interceptors.add(InterceptorsWrapper(
-        onRequest: (request, handler) => handler.reject(DioException(
-            requestOptions: request,
-            type: DioExceptionType.cancel,
-            error: 'tenant_media_not_available'))));
+  /// Private media URLs contain their store and session; the server rechecks both.
+  static bool ownsPrivateMediaPath(String path) {
+    final captured = lease;
+    if (!valid(captured) || !captured!.token.startsWith('rtp_')) return false;
+    final segments = path.split('/');
+    return segments.length >= 5 &&
+        segments[0] == 'platform-media' &&
+        segments[1] == captured.storeId &&
+        segments[2] == captured.token.substring(4).split('.').first &&
+        RegExp(r'^(?:EmployeeImages|EmployeeTasksImages|AdminEmployeeTasksImages|EmployeeSubTasks/(?:EmployeeImages|AdminImages)|employeeTasksAudio|EmployeeSignatures/(?:Originals|Processed)|SalaryReceipts/(?:SignatureOriginals|Signatures))/[A-Za-z0-9_-][A-Za-z0-9_.-]{0,254}$')
+            .hasMatch(segments.skip(3).join('/'));
+  }
+
+  static Dio unavailableMediaClient() {
+    final dio = Dio();
+    if (installed) bind(dio, lease);
+    return dio;
+  }
 
   static DioException _stale(RequestOptions request) => DioException(
       requestOptions: request,

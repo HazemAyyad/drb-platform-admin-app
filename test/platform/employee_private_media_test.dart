@@ -1,0 +1,86 @@
+import 'dart:io';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:doctorbike/platform/platform_environment.dart';
+import 'package:doctorbike/platform/platform_network_guard.dart';
+import 'package:doctorbike/platform/tenant_scope.dart';
+
+void main() {
+  TenantLease activate(String store, String session) {
+    final lease = TenantLease(
+        storeId: store,
+        accountId: 'employee',
+        token: 'rtp_$session.secret',
+        expiresAt: DateTime.now().toUtc().add(const Duration(hours: 1)),
+        epoch: PlatformRuntime.epoch);
+    PlatformRuntime.lease = lease;
+    return lease;
+  }
+
+  Uri media(String store, String session,
+          [String path = 'EmployeeTasksImages/proof.png']) =>
+      Uri.parse(
+          'https://platform.example/api/platform-media/$store/$session/$path?expires=123&signature=signed');
+  setUp(() => PlatformRuntime.environment =
+      PlatformEnvironment('https://platform.example/'));
+  tearDown(() {
+    PlatformRuntime.invalidate();
+    PlatformRuntime.environment = null;
+  });
+
+  test(
+      'a shared image client follows current signed media without reopening old sessions',
+      () {
+    final first = activate('a', 'session-a');
+    final shared = PlatformNetworkGuard.connectionProxyFor(first);
+    final captured = PlatformNetworkGuard.proxyFor(first);
+    expect(shared(media('a', 'session-a')), 'DIRECT');
+    PlatformRuntime.invalidate();
+    activate('b', 'session-b');
+    expect(shared(media('b', 'session-b')), 'DIRECT');
+    expect(
+        () => shared(media('a', 'session-a')), throwsA(isA<SocketException>()));
+    expect(() => captured(media('b', 'session-b')),
+        throwsA(isA<SocketException>()));
+    expect(() => shared(media('b', 'old-session')),
+        throwsA(isA<SocketException>()));
+    expect(
+        () => shared(media('b', 'session-b').replace(host: 'legacy.example')),
+        throwsA(isA<SocketException>()));
+    PlatformRuntime.invalidate();
+    expect(
+        () => shared(media('b', 'session-b')), throwsA(isA<SocketException>()));
+  });
+
+  test(
+      'media transport rejects mutation, traversal, extra folders and token-less leases',
+      () {
+    activate('a', 'session-a');
+    const prefix = 'platform-media/a/session-a/';
+    expect(
+        PlatformRuntime.allowedRequest(
+            'GET', '${prefix}EmployeeSubTasks/EmployeeImages/proof.png'),
+        isTrue);
+    expect(
+        PlatformRuntime.allowedRequest(
+            'POST', '${prefix}EmployeeTasksImages/proof.png'),
+        isFalse);
+    for (final path in [
+      'EmployeeTasksImages/../proof.png',
+      'Other/proof.png',
+      'EmployeeTasksImages/.',
+      'EmployeeTasksImages/%2e%2e'
+    ]) {
+      expect(PlatformRuntime.ownsPrivateMediaPath('$prefix$path'), isFalse);
+    }
+    PlatformRuntime.lease = TenantLease(
+        storeId: 'a',
+        accountId: 'employee',
+        token: '',
+        expiresAt: DateTime.now().toUtc().add(const Duration(hours: 1)),
+        epoch: PlatformRuntime.epoch);
+    expect(
+        PlatformRuntime.ownsPrivateMediaPath(
+            '${prefix}EmployeeTasksImages/proof.png'),
+        isFalse);
+  });
+}
