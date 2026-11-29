@@ -125,6 +125,7 @@ class EmployeeWifiPresenceService {
   }
 
   Future<void> sendOnce() async {
+    if (PlatformRuntime.installed) return;
     if (userType != 'employee' ||
         ImpersonationState.isAdminImpersonatingEmployee ||
         _sending) {

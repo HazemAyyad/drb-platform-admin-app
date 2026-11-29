@@ -209,8 +209,13 @@ void main() {
     expect(find.byType(BrandingEditor), findsOneWidget);
     await tester.enterText(
         find.widgetWithText(TextFormField, 'اسم المحل'), 'New store A name');
-    await tester.enterText(
-        find.widgetWithText(TextFormField, 'اللون الأساسي'), '#154C79');
+    await tester.tap(find.ancestor(
+        of: find.text('اللون الأساسي'), matching: find.byType(InkWell)).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('أزرق'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('اختيار اللون'));
+    await tester.pumpAndSettle();
     await tester.scrollUntilVisible(find.text('حفظ'), 300,
         scrollable: find.byWidgetPredicate((widget) =>
             widget is Scrollable &&
@@ -221,7 +226,7 @@ void main() {
     expect(find.byType(BrandingEditor), findsNothing);
     expect(
         Theme.of(tester.element(find.text('Branded workspace'))).primaryColor,
-        StoreBranding.color('#154C79'));
+        StoreBranding.color('#1565C0'));
     await tester.runAsync(() => fixture.enter('b'));
     await tester.pumpAndSettle();
     expect(

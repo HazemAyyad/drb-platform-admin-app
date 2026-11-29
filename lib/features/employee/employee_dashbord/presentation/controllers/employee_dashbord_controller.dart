@@ -10,7 +10,6 @@ import '../../../../../core/services/session_service.dart';
 import '../../../../../core/services/foreground_poller.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:get_storage/get_storage.dart';
 import 'package:intl/intl.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
@@ -21,6 +20,8 @@ import '../../../../../core/helpers/task_details_debug.dart';
 import '../../../../../core/utils/assets_manger.dart';
 import '../../../../../routes/app_routes.dart';
 import '../../../../../core/services/user_data.dart';
+import '../../../../../core/services/final_classes.dart';
+import '../../../../../platform/tenant_scope.dart';
 import '../../../../bottom_nav_bar/controllers/bottom_nav_bar_controller.dart';
 import '../../../notifications/presentation/controllers/employee_notification_badge_controller.dart';
 import '../../../../admin/debts/domain/usecases/get_debts_reports_usecase.dart';
@@ -44,6 +45,7 @@ import '../../../../../core/helpers/app_failure_notice.dart';
 
 class EmployeeDashbordController extends GetxController
     with GetTickerProviderStateMixin, WidgetsBindingObserver {
+  final TenantLease? _workspaceLease = PlatformRuntime.lease;
   final RequestOverTimeLoanUsecase requestOverTimeLoanUsecase;
   final GetEmployeeDataUsecase getEmployeeDataUsecase;
   final ChangeTaskCompletedUasecase changeTaskCompletedUasecase;
@@ -71,6 +73,14 @@ class EmployeeDashbordController extends GetxController
   Future<void> refreshWifiPresencePermissions({
     bool request = false,
   }) async {
+    if (PlatformRuntime.installed) {
+      // Presence enrollment belongs to the later scoped attendance contract.
+      // Do not block the home screen on legacy native service permissions.
+      wifiPermissionsChecked.value = true;
+      wifiPermissionsReady.value = true;
+      await EmployeeWifiPresenceService.instance.stopNative();
+      return;
+    }
     if (userType != 'employee' ||
         ImpersonationState.isAdminImpersonatingEmployee) {
       wifiPermissionsChecked.value = true;
@@ -108,6 +118,7 @@ class EmployeeDashbordController extends GetxController
   }
 
   Future<void> refreshTodayAttendance({bool silent = false}) async {
+    if (PlatformRuntime.installed) return;
     if (_attendanceRefreshRunning) return;
     _attendanceRefreshRunning = true;
     final previous = todayAttendance.value;
@@ -143,6 +154,7 @@ class EmployeeDashbordController extends GetxController
   }
 
   void _syncPersistentAttendanceNotification() {
+    if (PlatformRuntime.installed) return;
     if (userType != 'employee' ||
         ImpersonationState.isAdminImpersonatingEmployee) {
       return;
@@ -162,6 +174,7 @@ class EmployeeDashbordController extends GetxController
   ForegroundPoller? _attendanceLiveTimer;
 
   void _startAttendanceLiveRefresh() {
+    if (PlatformRuntime.installed) return;
     _attendanceLiveTimer?.dispose();
     _attendanceLiveTimer = ForegroundPoller(
       interval: const Duration(seconds: 60),
@@ -271,7 +284,7 @@ class EmployeeDashbordController extends GetxController
   }
 
   bool isStartWork = false;
-  final box = GetStorage();
+  final box = FinalClasses.getStorage;
   Timer? timer;
   DateTime? startTime;
   Rx<Duration> elapsed = Duration.zero.obs;
@@ -331,11 +344,6 @@ class EmployeeDashbordController extends GetxController
     } else {
       box.remove(_workStartTimeKey(empId));
     }
-  }
-
-  void _saveStartTime() {
-    _persistWorkSession();
-    update();
   }
 
   void _startTimer() {
@@ -895,7 +903,26 @@ class EmployeeDashbordController extends GetxController
 
   Future<void> getEmployeeData({bool scrollToTodayb = true}) async {
     employeeData.value != null ? isLoading(false) : isLoading(true);
-    final result = await getEmployeeDataUsecase.call();
+    late final DashbordEmployeeDetailsModel result;
+    try {
+      result = await getEmployeeDataUsecase.call();
+    } catch (error) {
+      if (!PlatformRuntime.installed) {
+        rethrow;
+      }
+      if (PlatformRuntime.valid(_workspaceLease)) {
+        isLoading(false);
+        AppFailureNotice.show(
+            title: 'تعذر تحميل بيانات الموظف',
+            message: error is Failure
+                ? error.errMessage
+                : 'تحقق من الاتصال وحاول مجددًا.');
+      }
+      return;
+    }
+    if (PlatformRuntime.installed && !PlatformRuntime.valid(_workspaceLease)) {
+      return;
+    }
     final summary = result.todayTasksSummary.total > 0
         ? result.todayTasksSummary
         : TodayTasksSummary.fromTasks(
@@ -1158,7 +1185,7 @@ class EmployeeDashbordController extends GetxController
   }
 
   Future<void> _bootstrapAttendance() async {
-    await _initWorkSession();
+    if (!PlatformRuntime.installed) await _initWorkSession();
     await getEmployeeData(scrollToTodayb: false);
   }
 
@@ -1197,6 +1224,7 @@ class EmployeeDashbordController extends GetxController
   void onClose() {
     WidgetsBinding.instance.removeObserver(this);
     _attendanceLiveTimer?.dispose();
+    timer?.cancel();
     EmployeeWifiPresenceService.instance.stop();
     animController.dispose();
     opacityAnimation.isDismissed;

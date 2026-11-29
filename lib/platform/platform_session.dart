@@ -297,7 +297,18 @@ class PlatformSession extends ChangeNotifier {
     }
     final result = await client.get('app/settings');
     if (!PlatformRuntime.valid(lease)) return;
-    localUser = Map<String, dynamic>.from(profile.data as Map);
+    final profileData = Map<String, dynamic>.from(profile.data as Map);
+    final user = profileData['user'];
+    final expectedType = selected?.role == 'employee' ? 'employee' : 'admin';
+    if (user is! Map || user['type'] != expectedType) {
+      throw const FormatException('تعذر مطابقة صلاحيات المستخدم مع المحل.');
+    }
+    if (expectedType == 'employee' &&
+        (user['employee'] is! Map ||
+            (int.tryParse('${user['employee']['id']}') ?? 0) < 1)) {
+      throw const FormatException('تعذر مطابقة ملف الموظف مع الحساب.');
+    }
+    localUser = profileData;
     PlatformRuntime.branding = branding;
     PlatformRuntime.canEditBranding =
         selected?.role == 'owner' && support == null;

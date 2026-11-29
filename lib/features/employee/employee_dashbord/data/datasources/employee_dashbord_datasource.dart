@@ -5,6 +5,7 @@ import '../../../../../core/databases/api/end_points.dart';
 import '../../../../../core/helpers/json_safe_parser.dart';
 import '../../../../../core/errors/error_model.dart';
 import '../../../../../core/errors/expentions.dart';
+import '../../../../../platform/tenant_scope.dart';
 import '../../../../admin/employee_section/data/models/employee_attendance_history_model.dart';
 import '../models/dashbord_employee_details_model.dart';
 
@@ -42,9 +43,27 @@ class EmployeeDashbordDatasource {
 
   // get employee data
   Future<DashbordEmployeeDetailsModel> getEmployeeData() async {
+    final captured = PlatformRuntime.lease;
+    final local = PlatformRuntime.userPayload?['user'];
     try {
       final response = await api.get(EndPoints.employeeHomeData);
       final raw = response.data;
+      if (PlatformRuntime.installed) {
+        final details = raw is Map ? raw['employee_details'] : null;
+        final employee = local is Map ? local['employee'] : null;
+        if (!PlatformRuntime.valid(captured) ||
+            raw is! Map ||
+            raw['status'] != 'success' ||
+            details is! Map ||
+            employee is! Map ||
+            '${details['user_id']}' != '${local['id']}' ||
+            '${details['id']}' != '${employee['id']}') {
+          throw ServerException(ErrorModel(
+              errorMessage: 'تعذر مطابقة بيانات الموظف مع الحساب الحالي.',
+              status: 403,
+              data: const {}));
+        }
+      }
       if (raw is! Map) {
         debugParseLog(
           'EmployeeDashDS',
@@ -59,9 +78,13 @@ class EmployeeDashbordDatasource {
       final data = e.response?.data;
       throw ServerException(
         ErrorModel(
-          errorMessage: data['message'] ?? 'Unknown error',
-          status: data['status'] ?? 500,
-          data: data['data'] ?? {},
+          errorMessage: data is Map
+              ? data['message'] ?? 'Unknown error'
+              : 'تعذر تحميل بيانات الموظف.',
+          status: data is Map
+              ? data['status'] ?? 500
+              : e.response?.statusCode ?? 500,
+          data: data is Map ? data['data'] ?? {} : {},
         ),
       );
     }

@@ -169,7 +169,8 @@ class PlatformFixture {
         'user': {
           'id': 1,
           'name': 'Owner $captured',
-          'type': captured == 'a' ? 'admin' : 'employee'
+          'type': captured == 'a' ? 'admin' : 'employee',
+          if (captured != 'a') 'employee': {'id': 1, 'user_id': 1},
         },
         'employee_permissions': captured == 'a' ? [1] : [2]
       };

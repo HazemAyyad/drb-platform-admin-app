@@ -57,6 +57,9 @@ class PlatformRuntime {
       const [
         'POST me',
         'GET app/settings',
+        'GET employee/home/data',
+        'GET admin/ui-preferences',
+        'PUT admin/ui-preferences',
         'POST update/profile',
         'POST platform-devices',
         'DELETE platform-devices',
