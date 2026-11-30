@@ -66,7 +66,7 @@ def main():
     parser.add_argument('--firebase-project', default='')
     parser.add_argument('--firebase-environment', default='staging', choices=['staging', 'production'])
     parser.add_argument('--endpoint', default='https://retail-platform.dr-bike.shop/')
-    parser.add_argument('--build-number', type=int, default=78)
+    parser.add_argument('--build-number', type=int, default=79)
     parser.add_argument('--build-preview', action='store_true')
     args = parser.parse_args()
     from urllib.parse import urlsplit
