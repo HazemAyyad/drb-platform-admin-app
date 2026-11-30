@@ -85,6 +85,36 @@ void main() {
   });
 
   test(
+      'legacy filenames with interior spaces remain private to their store and session',
+      () {
+    activate('a', 'session-a');
+    final signature = List.filled(64, 'a').join();
+    final path =
+        'platform-media/a/session-a/1900000000/$signature/AdminEmployeeTasksImages/proof old ٢٠٢٦ copy.mp4';
+    expect(PlatformRuntime.ownsPrivateMediaPath(path), isTrue);
+    final shared =
+        PlatformNetworkGuard.connectionProxyFor(PlatformRuntime.lease);
+    expect(shared(Uri.parse('https://platform.example/api/$path')), 'DIRECT');
+    for (final name in [
+      ' leading.mp4',
+      'trailing.mp4 ',
+      '../proof.mp4',
+      'proof%2fsecret.mp4',
+      'bad\nname.mp4',
+      'proof\u202E.mp4'
+    ]) {
+      expect(
+          PlatformRuntime.ownsPrivateMediaPath(
+              path.replaceFirst('proof old ٢٠٢٦ copy.mp4', name)),
+          isFalse);
+    }
+    PlatformRuntime.invalidate();
+    activate('b', 'session-b');
+    expect(() => shared(Uri.parse('https://platform.example/api/$path')),
+        throwsA(isA<SocketException>()));
+  });
+
+  test(
       'media transport rejects mutation, traversal, extra folders and token-less leases',
       () {
     activate('a', 'session-a');

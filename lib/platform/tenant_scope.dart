@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'platform_environment.dart';
 import '../branding/store_branding.dart';
@@ -239,15 +240,24 @@ class PlatformRuntime {
   static bool ownsPrivateMediaPath(String path) {
     final captured = lease;
     if (!valid(captured) || !captured!.token.startsWith('rtp_')) return false;
-    final segments = path.split('/');
+    late final String decoded;
+    try {
+      decoded = path.contains('%') ? Uri.decodeComponent(path) : path;
+    } on FormatException {
+      return false;
+    } on ArgumentError {
+      return false;
+    }
+    final segments = decoded.split('/');
     final pathCapability = segments.length >= 7 &&
         RegExp(r'^\d+$').hasMatch(segments[3]) &&
         RegExp(r'^[a-f0-9]{64}$').hasMatch(segments[4]);
     return segments.length >= 5 &&
+        utf8.encode(segments.last).length <= 255 &&
         segments[0] == 'platform-media' &&
         segments[1] == captured.storeId &&
         segments[2] == captured.token.substring(4).split('.').first &&
-        RegExp(r'^(?:EmployeeImages|EmployeeDocumetImages|EmployeeTasksImages|AdminEmployeeTasksImages|EmployeeSubTasks/(?:EmployeeImages|AdminImages)|employeeTasksAudio|EmployeeSignatures/(?:Originals|Processed)|SalaryReceipts/(?:SignatureOriginals|Signatures)|SupportAttachments)/[A-Za-z0-9_-][A-Za-z0-9_.-]{0,254}$')
+        RegExp(r'^(?:EmployeeImages|EmployeeDocumetImages|EmployeeTasksImages|AdminEmployeeTasksImages|EmployeeSubTasks/(?:EmployeeImages|AdminImages)|employeeTasksAudio|EmployeeSignatures/(?:Originals|Processed)|SalaryReceipts/(?:SignatureOriginals|Signatures)|SupportAttachments)/[A-Za-z0-9_\u0660-\u0669\u06f0-\u06f9-](?:[A-Za-z0-9_. \u0660-\u0669\u06f0-\u06f9-]{0,253}[A-Za-z0-9_.\u0660-\u0669\u06f0-\u06f9-])?$')
             .hasMatch(segments.skip(pathCapability ? 5 : 3).join('/'));
   }
 
