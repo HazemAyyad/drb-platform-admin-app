@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'platform_environment.dart';
 import '../branding/store_branding.dart';
 import 'employee_operation_requests.dart';
+import 'employee_support_routes.dart';
 
 class TenantLease {
   TenantLease(
@@ -185,7 +186,12 @@ class PlatformRuntime {
               const ['me', 'platform-realtime/auth'].contains(relative) ||
           const ['POST', 'PUT'].contains(request.method) &&
               request.data is Map &&
-              relative.startsWith('platform-support/conversations/');
+              relative.startsWith('platform-support/conversations/') ||
+          EmployeeSupportRoutes.allows(request.method, relative) &&
+              const ['POST', 'PUT'].contains(request.method) &&
+              (request.data == null ||
+                  request.data is Map ||
+                  request.data is FormData);
       final attempt = request.extra['platform_busy_attempt'] as int? ?? 0;
       if (status == 409 &&
           payload is Map &&
@@ -193,15 +199,20 @@ class PlatformRuntime {
           retryable &&
           attempt < 3) {
         // This exact rejection happens before the tenant lock/operation starts.
-        // Keep the same lease and JSON idempotency key; never retry outages.
+        // Keep the same lease and operation key; clone finalized multipart data.
+        // Outages are never retried automatically.
         await Future<void>.delayed(
             Duration(milliseconds: 250 * (1 << attempt)));
         if (!valid(captured)) return handler.reject(_stale(request));
         try {
-          final response = await dio.fetch<dynamic>(request.copyWith(extra: {
-            ...request.extra,
-            'platform_busy_attempt': attempt + 1,
-          }));
+          final response = await dio.fetch<dynamic>(request.copyWith(
+              data: request.data is FormData
+                  ? (request.data as FormData).clone()
+                  : request.data,
+              extra: {
+                ...request.extra,
+                'platform_busy_attempt': attempt + 1,
+              }));
           return handler.resolve(response);
         } on DioException catch (retryError) {
           return handler.next(retryError);
@@ -236,7 +247,7 @@ class PlatformRuntime {
         segments[0] == 'platform-media' &&
         segments[1] == captured.storeId &&
         segments[2] == captured.token.substring(4).split('.').first &&
-        RegExp(r'^(?:EmployeeImages|EmployeeDocumetImages|EmployeeTasksImages|AdminEmployeeTasksImages|EmployeeSubTasks/(?:EmployeeImages|AdminImages)|employeeTasksAudio|EmployeeSignatures/(?:Originals|Processed)|SalaryReceipts/(?:SignatureOriginals|Signatures))/[A-Za-z0-9_-][A-Za-z0-9_.-]{0,254}$')
+        RegExp(r'^(?:EmployeeImages|EmployeeDocumetImages|EmployeeTasksImages|AdminEmployeeTasksImages|EmployeeSubTasks/(?:EmployeeImages|AdminImages)|employeeTasksAudio|EmployeeSignatures/(?:Originals|Processed)|SalaryReceipts/(?:SignatureOriginals|Signatures)|SupportAttachments)/[A-Za-z0-9_-][A-Za-z0-9_.-]{0,254}$')
             .hasMatch(segments.skip(pathCapability ? 5 : 3).join('/'));
   }
 

@@ -284,21 +284,30 @@ class SupportConversationDetailResult {
   final bool canManage;
   final SupportConversation conversation;
   final List<SupportMessage> messages;
+  final Map<String, dynamic> typing;
 
   const SupportConversationDetailResult({
     required this.canManage,
     required this.conversation,
     required this.messages,
+    this.typing = const {},
   });
 }
 
 class SupportService {
+  SupportService({String source = 'online_store'}) : _source = source {
+    if (!const ['employee', 'online_store'].contains(source)) {
+      throw ArgumentError.value(source, 'source');
+    }
+  }
+  final String _source;
   final DioConsumer? _boundApi =
       PlatformRuntime.installed ? Get.find<DioConsumer>() : null;
   DioConsumer get _api => _boundApi ?? Get.find<DioConsumer>();
   final Map<int, int> _lastSeen = {};
-  String _path(String path) =>
-      PlatformRuntime.installed ? 'platform-$path' : path;
+  String _path(String path) => PlatformRuntime.installed
+      ? '${_source == 'employee' ? 'platform-employee' : 'platform'}-$path'
+      : path;
 
   Future<SupportConversationListResult> getConversations({
     String? status,
@@ -353,6 +362,9 @@ class SupportService {
         Map<String, dynamic>.from(raw['conversation'] as Map),
       ),
       messages: messages,
+      typing: raw['typing'] is Map
+          ? Map<String, dynamic>.from(raw['typing'] as Map)
+          : const {},
     );
   }
 
@@ -361,11 +373,11 @@ class SupportService {
     required String message,
     List<String> files = const [],
   }) async {
-    if (PlatformRuntime.installed) {
+    if (PlatformRuntime.installed && _source != 'employee') {
       throw StateError('employee_support_not_available');
     }
     final response = await _api.post(
-      EndPoints.supportConversations,
+      _path(EndPoints.supportConversations),
       data: await _formData(message: message, subject: subject, files: files),
     );
     return SupportConversation.fromJson(
@@ -379,12 +391,14 @@ class SupportService {
     required String clientMessageId,
     List<String> files = const [],
   }) async {
-    if (PlatformRuntime.installed && files.isNotEmpty) {
+    if (PlatformRuntime.installed &&
+        _source != 'employee' &&
+        files.isNotEmpty) {
       throw StateError('support_upload_not_available');
     }
     final response = await _api.post(
       _path(EndPoints.supportConversationMessages(conversationId)),
-      data: PlatformRuntime.installed
+      data: PlatformRuntime.installed && _source != 'employee'
           ? {'message': message.trim(), 'client_message_id': clientMessageId}
           : await _formData(
               message: message,
@@ -406,16 +420,16 @@ class SupportService {
   }
 
   Future<void> setTyping(int id, bool isTyping) async {
-    if (PlatformRuntime.installed) return;
+    if (PlatformRuntime.installed && _source != 'employee') return;
     await _api.post(
-      EndPoints.supportConversationTyping(id),
+      _path(EndPoints.supportConversationTyping(id)),
       data: {'is_typing': isTyping},
     );
   }
 
   Future<void> updatePresence(int id) async {
-    if (PlatformRuntime.installed) return;
-    await _api.post(EndPoints.supportConversationPresence(id));
+    if (PlatformRuntime.installed && _source != 'employee') return;
+    await _api.post(_path(EndPoints.supportConversationPresence(id)));
   }
 
   Future<void> updateStatus(
@@ -435,7 +449,7 @@ class SupportService {
     String? reaction,
   }) async {
     final response = await _api.post(
-      EndPoints.supportMessageReaction(conversationId, messageId),
+      _path(EndPoints.supportMessageReaction(conversationId, messageId)),
       data: {'reaction': reaction},
     );
     return SupportMessage.fromJson(

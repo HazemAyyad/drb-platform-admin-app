@@ -3,6 +3,7 @@ import 'package:dio/dio.dart';
 import 'package:uuid/uuid.dart';
 import 'tenant_scope.dart';
 import 'employee_management_routes.dart';
+import 'employee_support_routes.dart';
 
 /// Pending keys live inside the lease, survive a controller rebuild, and are
 /// discarded on logout. A successful response ends the logical operation.
@@ -69,6 +70,7 @@ class EmployeeOperationRequests {
   static bool allows(String method, String path) =>
       routes.contains('$method $path') ||
       EmployeeManagementRoutes.allows(method, path) ||
+      EmployeeSupportRoutes.allows(method, path) ||
       RegExp(r'^(?:POST employee/reminders/[1-9][0-9]{0,17}/(?:done|snooze)|(?:PUT|DELETE) employee/suggestions/[1-9][0-9]{0,17})$')
           .hasMatch('$method $path') ||
       RegExp(r'^(?:POST admin/notifications/[1-9][0-9]{0,17}/read|DELETE admin/notifications/[1-9][0-9]{0,17})$')

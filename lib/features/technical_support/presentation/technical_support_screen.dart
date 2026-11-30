@@ -44,7 +44,7 @@ class TechnicalSupportScreen extends StatefulWidget {
 }
 
 class _TechnicalSupportScreenState extends State<TechnicalSupportScreen> {
-  final service = SupportService();
+  late final service = SupportService(source: widget.supportSource);
   final searchController = TextEditingController();
   final searchFocusNode = FocusNode();
   final subjectController = TextEditingController();
@@ -267,8 +267,17 @@ class _TechnicalSupportScreenState extends State<TechnicalSupportScreen> {
     if (!silent) setState(() => loading = true);
     try {
       final result = await service.getConversation(widget.conversationId!);
+      if (!mounted) return;
       canManageSupport = result.canManage;
       conversation = result.conversation;
+      if (PlatformRuntime.installed && !isStoreSupport) {
+        _setRemoteTyping(
+          result.typing['is_typing'] == true &&
+              _isRemoteTypingActor(
+                  result.typing['actor_type']?.toString() ?? ''),
+          result.typing['actor_name']?.toString() ?? '',
+        );
+      }
       _startSupportPresenceHeartbeat();
       final pending = messages
           .where((row) => row.delivery != SupportMessageDelivery.sent)
