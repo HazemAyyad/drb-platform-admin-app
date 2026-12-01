@@ -146,4 +146,19 @@ void main() {
             '${prefix}EmployeeTasksImages/proof.png'),
         isFalse);
   });
+
+  test('imported assets keep their current store and session boundary', () {
+    activate('a', 'session-a');
+    final name = '${List.filled(64, 'a').join()}.png';
+    final uri = media('a', 'session-a', 'ImportedAssets/$name');
+    final shared =
+        PlatformNetworkGuard.connectionProxyFor(PlatformRuntime.lease);
+    expect(shared(uri), 'DIRECT');
+    expect(() => shared(uri.replace(host: 'dr-bike.shop')),
+        throwsA(isA<SocketException>()));
+    PlatformRuntime.invalidate();
+    activate('b', 'session-b');
+    expect(() => shared(uri), throwsA(isA<SocketException>()));
+    expect(shared(media('b', 'session-b', 'ImportedAssets/$name')), 'DIRECT');
+  });
 }
