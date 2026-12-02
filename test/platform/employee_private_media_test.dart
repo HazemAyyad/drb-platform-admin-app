@@ -34,7 +34,10 @@ void main() {
     for (final resource in [
       'customerImages/ID/proof.png',
       'sellerImages/License/proof.png',
-      'NoteAttachments/private.pdf'
+      'NoteAttachments/private.pdf',
+      'SpecialTasksAdminImages/private.png',
+      'SpecialTasksAudio/private.mp3',
+      'SupSpecialTasksAdminImages/private.png'
     ]) {
       final path = 'platform-media/a/session-a/1900000000/$signature/$resource';
       expect(PlatformRuntime.ownsPrivateMediaPath(path), isTrue);
