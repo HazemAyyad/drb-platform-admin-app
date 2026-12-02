@@ -51,7 +51,9 @@ void main() {
       'purchase/returns/14/settle',
       'cash/incoming/check/to/box',
       'admin/accounting/journal',
-      'admin/accounting/journal/14/reverse'
+      'admin/accounting/journal/14/reverse',
+      'maintenance/payment',
+      'maintenance/deliver'
     ]) {
       final first = RequestOptions(
           path: path, method: 'POST', data: {'amount': 20, 'box_id': 1});
