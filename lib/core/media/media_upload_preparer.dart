@@ -34,6 +34,8 @@ class ImageUploadProfile {
       maxBytes: 30 * 1024 * 1024, quality: 86, maxDimension: 2048);
   static const general = ImageUploadProfile(
       maxBytes: 30 * 1024 * 1024, quality: 86, maxDimension: 2048);
+  static const platformProduct = ImageUploadProfile(
+      maxBytes: 10 * 1024 * 1024, quality: 86, maxDimension: 2048);
   static const salesOrder = ImageUploadProfile(
       maxBytes: 50 * 1024 * 1024, quality: 88, maxDimension: 2560);
   static const attachment = ImageUploadProfile(
@@ -185,6 +187,7 @@ class MediaUploadPreparer {
     XFile input, {
     required int maxBytes,
     bool compressWhenOversize = false,
+    bool requireMp4 = false,
   }) async {
     var file = File(input.path);
     await _validateReadable(file);
@@ -194,7 +197,8 @@ class MediaUploadPreparer {
       throw MediaPreparationException('صيغة الفيديو غير مدعومة.');
     }
     var temporary = false;
-    if (await file.length() > maxBytes && compressWhenOversize) {
+    if ((requireMp4 && extension != 'mp4') ||
+        (await file.length() > maxBytes && compressWhenOversize)) {
       final compressed = await VideoCompress.compressVideo(
         file.path,
         quality: VideoQuality.MediumQuality,
@@ -206,9 +210,13 @@ class MediaUploadPreparer {
       }
       file = compressed!.file!;
       extension = p.extension(file.path).replaceFirst('.', '').toLowerCase();
-      temporary = true;
+      temporary = p.normalize(file.absolute.path) !=
+          p.normalize(File(input.path).absolute.path);
     }
     try {
+      if (requireMp4 && extension != 'mp4') {
+        throw MediaPreparationException('تعذر تجهيز الفيديو بصيغة MP4.');
+      }
       await _validateGenerated(file, maxBytes);
     } on MediaPreparationException {
       if (temporary) await _safeDelete(file);

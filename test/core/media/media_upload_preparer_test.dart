@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -32,6 +33,8 @@ void main() {
       const MethodChannel('plugins.flutter.io/path_provider'),
       null,
     );
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(const MethodChannel('video_compress'), null);
     if (await directory.exists()) await directory.delete(recursive: true);
   });
 
@@ -125,6 +128,69 @@ void main() {
     expect(small.height, 200);
     expect(large.width, 1600);
     expect(large.height, 800);
+  });
+
+  test(
+      'platform MOV converts to MP4 under the size limit without deleting source',
+      () async {
+    final source = File('${directory.path}/camera.mov');
+    final output = File('${directory.path}/converted.mp4');
+    await source.writeAsBytes([1, 2, 3]);
+    await output.writeAsBytes([4, 5, 6]);
+    final calls = <MethodCall>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(const MethodChannel('video_compress'),
+            (call) async {
+      calls.add(call);
+      return jsonEncode({'path': output.path});
+    });
+    final prepared = await MediaUploadPreparer.prepareVideoForUpload(
+        XFile(source.path),
+        maxBytes: 1024,
+        requireMp4: true);
+    expect(calls.single.method, 'compressVideo');
+    expect(calls.single.arguments['deleteOrigin'], isFalse);
+    expect(calls.single.arguments['includeAudio'], isTrue);
+    expect(prepared.contentType.toString(), 'video/mp4');
+    expect(prepared.temporary, isTrue);
+    await prepared.toMultipartFile();
+    expect(await output.exists(), isFalse);
+    expect(await source.readAsBytes(), [1, 2, 3]);
+  });
+
+  test('MP4 and legacy MOV within limit keep original without conversion',
+      () async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(const MethodChannel('video_compress'),
+            (_) async => fail('Unnecessary video conversion'));
+    for (final extension in ['mp4', 'mov']) {
+      final source = File('${directory.path}/original.$extension');
+      await source.writeAsBytes([1, 2, 3]);
+      final prepared = await MediaUploadPreparer.prepareVideoForUpload(
+          XFile(source.path),
+          maxBytes: 1024,
+          requireMp4: extension == 'mp4');
+      expect(prepared.path, source.path);
+      expect(prepared.temporary, isFalse);
+      expect(await source.exists(), isTrue);
+    }
+  });
+
+  test('oversized converted video is removed while original is preserved',
+      () async {
+    final source = File('${directory.path}/camera.mov');
+    final output = File('${directory.path}/too-large.mp4');
+    await source.writeAsBytes([1, 2, 3]);
+    await output.writeAsBytes(List.filled(100, 4));
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(const MethodChannel('video_compress'),
+            (_) async => jsonEncode({'path': output.path}));
+    await expectLater(
+        MediaUploadPreparer.prepareVideoForUpload(XFile(source.path),
+            maxBytes: 10, requireMp4: true),
+        throwsA(isA<MediaPreparationException>()));
+    expect(await output.exists(), isFalse);
+    expect(await source.exists(), isTrue);
   });
 
   test('rejects a zero-byte document before upload', () async {

@@ -52,6 +52,7 @@ import 'offer_packages_controller.dart';
 import '../../../../../core/helpers/app_success_notice.dart';
 
 import '../../../../../core/helpers/app_failure_notice.dart';
+import '../../../../../platform/tenant_scope.dart';
 
 class StockController extends GetxController with GetTickerProviderStateMixin {
   final GetAllStockUsecase getAllStockUsecase;
@@ -3401,7 +3402,9 @@ class StockController extends GetxController with GetTickerProviderStateMixin {
         if (pendingImg != null) {
           final prepared = await MediaUploadPreparer.prepareImageForUpload(
             pendingImg,
-            profile: ImageUploadProfile.general,
+            profile: PlatformRuntime.installed
+                ? ImageUploadProfile.platformProduct
+                : ImageUploadProfile.general,
           );
           form.files.add(
             MapEntry(
@@ -3423,7 +3426,9 @@ class StockController extends GetxController with GetTickerProviderStateMixin {
       for (final x in files) {
         final prepared = await MediaUploadPreparer.prepareImageForUpload(
           x,
-          profile: ImageUploadProfile.general,
+          profile: PlatformRuntime.installed
+              ? ImageUploadProfile.platformProduct
+              : ImageUploadProfile.general,
         );
         form.files.add(
           MapEntry(
@@ -3441,7 +3446,10 @@ class StockController extends GetxController with GetTickerProviderStateMixin {
       final v = pendingVideo!;
       final prepared = await MediaUploadPreparer.prepareVideoForUpload(
         v,
-        maxBytes: 100 * 1024 * 1024,
+        maxBytes:
+            PlatformRuntime.installed ? 50 * 1024 * 1024 : 100 * 1024 * 1024,
+        compressWhenOversize: PlatformRuntime.installed,
+        requireMp4: PlatformRuntime.installed,
       );
       form.files.add(
         MapEntry(

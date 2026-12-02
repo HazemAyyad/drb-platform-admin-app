@@ -295,7 +295,7 @@ class PlatformRuntime {
         segments[0] == 'platform-media' &&
         segments[1] == captured.storeId &&
         segments[2] == captured.token.substring(4).split('.').first &&
-        RegExp(r'^(?:EmployeeImages|EmployeeDocumetImages|EmployeeTasksImages|AdminEmployeeTasksImages|EmployeeSubTasks/(?:EmployeeImages|AdminImages)|employeeTasksAudio|EmployeeSignatures/(?:Originals|Processed)|SalaryReceipts/(?:SignatureOriginals|Signatures)|SupportAttachments|ImportedAssets|profit-sale-media|SalesOrderMedia|SalesOrderNotes|CustomerSupportImages|PublicProductImages)/[A-Za-z0-9_\u0660-\u0669\u06f0-\u06f9-](?:[A-Za-z0-9_. \u0660-\u0669\u06f0-\u06f9-]{0,253}[A-Za-z0-9_.\u0660-\u0669\u06f0-\u06f9-])?$')
+        RegExp(r'^(?:EmployeeImages|EmployeeDocumetImages|EmployeeTasksImages|AdminEmployeeTasksImages|EmployeeSubTasks/(?:EmployeeImages|AdminImages)|employeeTasksAudio|EmployeeSignatures/(?:Originals|Processed)|SalaryReceipts/(?:SignatureOriginals|Signatures)|SupportAttachments|ImportedAssets|profit-sale-media|SalesOrderMedia|SalesOrderNotes|CustomerSupportImages|PublicProductImages|PublicProductVideos)/[A-Za-z0-9_\u0660-\u0669\u06f0-\u06f9-](?:[A-Za-z0-9_. \u0660-\u0669\u06f0-\u06f9-]{0,253}[A-Za-z0-9_.\u0660-\u0669\u06f0-\u06f9-])?$')
             .hasMatch(segments.skip(pathCapability ? 5 : 3).join('/'));
   }
 

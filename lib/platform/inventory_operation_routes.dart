@@ -29,6 +29,10 @@ class InventoryOperationRoutes {
     'GET offer/packages/show'
   };
   static const writes = {
+    'POST create/product',
+    'POST update/product/full',
+    'POST edit/product',
+    'POST delete/products',
     'POST product/sale-status',
     'POST product/stock/adjust',
     'POST product/inventory/revalue',
