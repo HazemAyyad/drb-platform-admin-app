@@ -1,6 +1,9 @@
 /// Audited sales contracts. All writes use the lease's durable operation key.
 class SalesOperationRoutes {
   static const reads = <String>{
+    'GET shiply/address-options',
+    'POST shiply/calculate-delivery-fee',
+    'GET shiply/print-parcel',
     'GET show/instant/sale',
     'GET show/profit/sale',
     'POST get/product/projects',
