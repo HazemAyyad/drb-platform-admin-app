@@ -43,10 +43,14 @@ void main() {
     FinancialOperationJournal.storage = MemoryFinancialOperationStorage();
   });
 
-  test('purchase and dynamic return receipts survive a fresh store lease',
+  test('purchase, return and check receipts survive a fresh store lease',
       () async {
     await fixture.login();
-    for (final path in ['purchase/payment', 'purchase/returns/14/settle']) {
+    for (final path in [
+      'purchase/payment',
+      'purchase/returns/14/settle',
+      'cash/incoming/check/to/box'
+    ]) {
       final first = RequestOptions(
           path: path, method: 'POST', data: {'amount': 20, 'box_id': 1});
       final id = await FinancialOperationJournal.current
