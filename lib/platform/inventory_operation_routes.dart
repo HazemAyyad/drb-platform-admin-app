@@ -21,7 +21,12 @@ class InventoryOperationRoutes {
     'GET get/archived/closeouts',
     'GET get/all/combinations',
     'POST search/products/by/name',
-    'GET product/inventory/missing-sales-cost'
+    'GET product/inventory/missing-sales-cost',
+    'GET get/all/categories',
+    'GET get/all/subcategories',
+    'GET get/all/projects',
+    'GET offer/packages',
+    'GET offer/packages/show'
   };
   static const writes = {
     'POST product/sale-status',
