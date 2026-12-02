@@ -49,7 +49,9 @@ void main() {
     for (final path in [
       'purchase/payment',
       'purchase/returns/14/settle',
-      'cash/incoming/check/to/box'
+      'cash/incoming/check/to/box',
+      'admin/accounting/journal',
+      'admin/accounting/journal/14/reverse'
     ]) {
       final first = RequestOptions(
           path: path, method: 'POST', data: {'amount': 20, 'box_id': 1});

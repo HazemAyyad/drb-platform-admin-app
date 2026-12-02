@@ -10,6 +10,7 @@ import 'box_operation_routes.dart';
 import 'inventory_operation_routes.dart';
 import 'purchase_operation_routes.dart';
 import 'check_operation_routes.dart';
+import 'report_operation_routes.dart';
 import 'tenant_scope.dart';
 
 abstract class FinancialOperationStorage {
@@ -73,7 +74,8 @@ class FinancialOperationJournal {
     final pool = EmployeeOperationRequests.current;
     final id = pool.prepare(request, path);
     if (id == null ||
-        !(CheckOperationRoutes.isWrite(request.method, path) ||
+        !(ReportOperationRoutes.isWrite(request.method, path) ||
+            CheckOperationRoutes.isWrite(request.method, path) ||
             PurchaseOperationRoutes.isWrite(request.method, path) ||
             SalesOperationRoutes.writes.contains('${request.method} $path') ||
             InventoryOperationRoutes.writes
