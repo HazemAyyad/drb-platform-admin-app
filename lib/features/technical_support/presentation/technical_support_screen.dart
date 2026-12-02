@@ -96,7 +96,7 @@ class _TechnicalSupportScreenState extends State<TechnicalSupportScreen> {
 
   bool get inConversation => widget.conversationId != null;
   bool get isStoreSupport => widget.supportSource == 'online_store';
-  bool get customerImagesOnly => PlatformRuntime.installed && isStoreSupport;
+  bool get customerImagesOnly => false;
   String get listRoute =>
       isStoreSupport ? '/StoreSupport' : '/TechnicalSupport';
   String get sectionTitle => isStoreSupport ? 'دعم المتجر' : 'دعم الموظفين';
@@ -486,7 +486,7 @@ class _TechnicalSupportScreenState extends State<TechnicalSupportScreen> {
 
   Future<void> _pickFiles() async {
     final result = await FilePicker.platform.pickFiles(
-      allowMultiple: true,
+      allowMultiple: !(PlatformRuntime.installed && isStoreSupport),
       type: FileType.custom,
       allowedExtensions: const [
         'jpg',
@@ -519,7 +519,7 @@ class _TechnicalSupportScreenState extends State<TechnicalSupportScreen> {
 
   Future<void> _pickMediaFromGallery() async {
     final result = await FilePicker.platform.pickFiles(
-      allowMultiple: !customerImagesOnly,
+      allowMultiple: !(PlatformRuntime.installed && isStoreSupport),
       type: FileType.custom,
       allowedExtensions: customerImagesOnly
           ? const ['jpg', 'jpeg', 'png', 'webp', 'heic', 'heif']
@@ -1447,7 +1447,7 @@ class _TechnicalSupportScreenState extends State<TechnicalSupportScreen> {
 
   Widget _messageBubble(SupportMessage message, bool mine) {
     final bubble = GestureDetector(
-      onLongPress: !PlatformRuntime.installed &&
+      onLongPress:
               message.id > 0 &&
               message.delivery == SupportMessageDelivery.sent
           ? () => _showReactionPicker(message)

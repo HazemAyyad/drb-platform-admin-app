@@ -87,7 +87,7 @@ class PlatformRuntime {
           RegExp(r'^platform-support/conversations/[1-9][0-9]*$')
               .hasMatch(path) ||
       method == 'POST' &&
-          RegExp(r'^platform-support/conversations/[1-9][0-9]*/(?:messages|read)$')
+          RegExp(r'^platform-support/conversations/[1-9][0-9]*/(?:messages|read|typing|presence|messages/[1-9][0-9]*/reaction)$')
               .hasMatch(path) ||
       method == 'PUT' &&
           RegExp(r'^platform-support/conversations/[1-9][0-9]*/status$')

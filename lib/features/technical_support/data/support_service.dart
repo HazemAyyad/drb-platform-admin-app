@@ -395,7 +395,7 @@ class SupportService {
     if (PlatformRuntime.installed &&
         _source != 'employee' &&
         files.length > 1) {
-      throw MediaPreparationException('أرسل صورة واحدة في كل رسالة.');
+      throw MediaPreparationException('أرسل مرفقًا واحدًا في كل رسالة.');
     }
     final response = await _api.post(
       _path(EndPoints.supportConversationMessages(conversationId)),
@@ -421,7 +421,6 @@ class SupportService {
   }
 
   Future<void> setTyping(int id, bool isTyping) async {
-    if (PlatformRuntime.installed && _source != 'employee') return;
     await _api.post(
       _path(EndPoints.supportConversationTyping(id)),
       data: {'is_typing': isTyping},
@@ -429,7 +428,6 @@ class SupportService {
   }
 
   Future<void> updatePresence(int id) async {
-    if (PlatformRuntime.installed && _source != 'employee') return;
     await _api.post(_path(EndPoints.supportConversationPresence(id)));
   }
 
@@ -471,26 +469,25 @@ class SupportService {
       if (clientMessageId != null) 'client_message_id': clientMessageId,
       for (var i = 0; i < files.length; i++)
         'attachments[$i]':
-            await (await (PlatformRuntime.installed && _source != 'employee'
-                    ? MediaUploadPreparer.prepareImageForUpload(XFile(files[i]),
-                        profile: ImageUploadProfile.profile)
-                    : MediaUploadPreparer.prepareAttachmentForUpload(
-                        XFile(files[i]),
-                        allowedExtensions: const {
-                          'pdf',
-                          'doc',
-                          'docx',
-                          'xls',
-                          'xlsx',
-                          'txt',
-                          'mp3',
-                          'm4a',
-                          'aac',
-                          'ogg',
-                          'wav'
-                        },
-                        maxBytes: 100 * 1024 * 1024,
-                      )))
+            await (await MediaUploadPreparer.prepareAttachmentForUpload(
+          XFile(files[i]),
+          allowedExtensions: const {
+            'pdf',
+            'doc',
+            'docx',
+            'xls',
+            'xlsx',
+            'txt',
+            'mp3',
+            'm4a',
+            'aac',
+            'ogg',
+            'wav'
+          },
+          maxBytes: PlatformRuntime.installed && _source != 'employee'
+              ? 50 * 1024 * 1024
+              : 100 * 1024 * 1024,
+        ))
                 .toMultipartFile(),
     });
   }

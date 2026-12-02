@@ -34,12 +34,16 @@ void main() {
         isTrue);
     for (final path in [
       'support/conversations',
-      'platform-support/conversations/5/typing',
-      'platform-support/conversations/5/presence',
       'platform-support/conversations/../5',
       'platform-support/conversations/5/images'
     ]) {
       expect(PlatformRuntime.allowedRequest('POST', path), isFalse);
+    }
+    for (final suffix in ['typing', 'presence', 'messages/3/reaction']) {
+      expect(
+          PlatformRuntime.allowedRequest(
+              'POST', 'platform-support/conversations/5/$suffix'),
+          isTrue);
     }
     final socket = ScopedSupportRealtime.socketUri({
       'key': 'approvedkey',
