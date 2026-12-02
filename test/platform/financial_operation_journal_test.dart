@@ -43,6 +43,39 @@ void main() {
     FinancialOperationJournal.storage = MemoryFinancialOperationStorage();
   });
 
+  test('purchase and dynamic return receipts survive a fresh store lease',
+      () async {
+    await fixture.login();
+    for (final path in ['purchase/payment', 'purchase/returns/14/settle']) {
+      final first = RequestOptions(
+          path: path, method: 'POST', data: {'amount': 20, 'box_id': 1});
+      final id = await FinancialOperationJournal.current
+          .prepare(first, path, PlatformRuntime.lease!);
+      expect(id, isNotNull);
+      expect(first.extra['retail_financial_storage_key'], isNotNull);
+      final lease = PlatformRuntime.lease!;
+      PlatformRuntime.invalidate();
+      PlatformRuntime.lease = TenantLease(
+          storeId: lease.storeId,
+          accountId: lease.accountId,
+          token: lease.token,
+          expiresAt: lease.expiresAt,
+          epoch: PlatformRuntime.epoch);
+      final retry = RequestOptions(
+          path: path, method: 'POST', data: {'box_id': 1, 'amount': 20});
+      expect(
+          await FinancialOperationJournal.current
+              .prepare(retry, path, PlatformRuntime.lease!),
+          id);
+    }
+    final read = RequestOptions(
+        path: 'get/bill/details', method: 'POST', data: {'bill_id': 1});
+    expect(
+        await FinancialOperationJournal.current
+            .prepare(read, 'get/bill/details', PlatformRuntime.lease!),
+        isNull);
+  });
+
   test(
       'lost invoice reply survives a fresh process lease and stores no invoice',
       () async {
