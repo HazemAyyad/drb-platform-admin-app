@@ -53,7 +53,10 @@ void main() {
       'admin/accounting/journal',
       'admin/accounting/journal/14/reverse',
       'maintenance/payment',
-      'maintenance/deliver'
+      'maintenance/deliver',
+      'store/expense',
+      'debt-ledger/transaction',
+      'debt-ledger/transaction/4/delete'
     ]) {
       final first = RequestOptions(
           path: path, method: 'POST', data: {'amount': 20, 'box_id': 1});
