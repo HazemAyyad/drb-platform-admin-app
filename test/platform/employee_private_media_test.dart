@@ -27,6 +27,27 @@ void main() {
     PlatformRuntime.environment = null;
   });
 
+  test('person and note capabilities retain the selected store and session',
+      () {
+    activate('a', 'session-a');
+    final signature = List.filled(64, 'a').join();
+    for (final resource in [
+      'customerImages/ID/proof.png',
+      'sellerImages/License/proof.png',
+      'NoteAttachments/private.pdf'
+    ]) {
+      final path = 'platform-media/a/session-a/1900000000/$signature/$resource';
+      expect(PlatformRuntime.ownsPrivateMediaPath(path), isTrue);
+      expect(
+          PlatformRuntime.ownsPrivateMediaPath(path.replaceFirst('/a/', '/b/')),
+          isFalse);
+      expect(
+          PlatformRuntime.ownsPrivateMediaPath(
+              path.replaceFirst('session-a', 'other-session')),
+          isFalse);
+    }
+  });
+
   test(
       'a shared image client follows current signed media without reopening old sessions',
       () {
