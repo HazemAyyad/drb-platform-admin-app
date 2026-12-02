@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:get/get.dart';
 import 'package:intl/intl.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:just_audio/just_audio.dart' as ja;
 import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -95,6 +96,7 @@ class _TechnicalSupportScreenState extends State<TechnicalSupportScreen> {
 
   bool get inConversation => widget.conversationId != null;
   bool get isStoreSupport => widget.supportSource == 'online_store';
+  bool get customerImagesOnly => PlatformRuntime.installed && isStoreSupport;
   String get listRoute =>
       isStoreSupport ? '/StoreSupport' : '/TechnicalSupport';
   String get sectionTitle => isStoreSupport ? 'دعم المتجر' : 'دعم الموظفين';
@@ -517,22 +519,24 @@ class _TechnicalSupportScreenState extends State<TechnicalSupportScreen> {
 
   Future<void> _pickMediaFromGallery() async {
     final result = await FilePicker.platform.pickFiles(
-      allowMultiple: true,
+      allowMultiple: !customerImagesOnly,
       type: FileType.custom,
-      allowedExtensions: const [
-        'jpg',
-        'jpeg',
-        'png',
-        'webp',
-        'heic',
-        'heif',
-        'mp4',
-        'mov',
-        'webm',
-        '3gp',
-        'm4v',
-        'avi',
-      ],
+      allowedExtensions: customerImagesOnly
+          ? const ['jpg', 'jpeg', 'png', 'webp', 'heic', 'heif']
+          : const [
+              'jpg',
+              'jpeg',
+              'png',
+              'webp',
+              'heic',
+              'heif',
+              'mp4',
+              'mov',
+              'webm',
+              '3gp',
+              'm4v',
+              'avi',
+            ],
     );
     final paths = result?.files
             .map((file) => file.path)
@@ -544,6 +548,11 @@ class _TechnicalSupportScreenState extends State<TechnicalSupportScreen> {
   }
 
   Future<void> _openCameraCapture() async {
+    if (customerImagesOnly) {
+      final image = await ImagePicker().pickImage(source: ImageSource.camera);
+      if (image != null && mounted) await _sendMessage(files: [image.path]);
+      return;
+    }
     final capture =
         await Get.to<WhatsAppCapture>(() => const WhatsAppCameraScreen());
     if (capture != null && capture.path.isNotEmpty) {
@@ -1764,13 +1773,12 @@ class _TechnicalSupportScreenState extends State<TechnicalSupportScreen> {
             ? _recordingBar()
             : Row(
                 children: [
-                  if (!PlatformRuntime.installed)
-                    IconButton(
-                      tooltip: 'مرفقات',
-                      onPressed: disabled || sending ? null : _openAttachSheet,
-                      icon: const Icon(Icons.add_circle_outline,
-                          color: actionColor),
-                    ),
+                  IconButton(
+                    tooltip: 'مرفقات',
+                    onPressed: disabled || sending ? null : _openAttachSheet,
+                    icon: const Icon(Icons.add_circle_outline,
+                        color: actionColor),
+                  ),
                   Expanded(
                     child: TextField(
                       controller: messageController,
@@ -1808,7 +1816,7 @@ class _TechnicalSupportScreenState extends State<TechnicalSupportScreen> {
 
   Widget _sendOrRecordButton(bool disabled) {
     final hasText = messageController.text.trim().isNotEmpty;
-    final textOnly = PlatformRuntime.installed;
+    final textOnly = customerImagesOnly;
     return IconButton.filled(
       style: IconButton.styleFrom(backgroundColor: actionColor),
       onPressed: disabled || sending || textOnly && !hasText
@@ -1931,22 +1939,24 @@ class _TechnicalSupportScreenState extends State<TechnicalSupportScreen> {
                 ),
               ],
             ),
-            SizedBox(height: 10.h),
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: actionColor,
-                  side: const BorderSide(color: borderColor),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8.r),
+            if (!customerImagesOnly) ...[
+              SizedBox(height: 10.h),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: actionColor,
+                    side: const BorderSide(color: borderColor),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8.r),
+                    ),
                   ),
+                  onPressed: () => _closeSheetAndRun(_pickFiles),
+                  icon: const Icon(Icons.attach_file),
+                  label: const Text('ملف أو مستند'),
                 ),
-                onPressed: () => _closeSheetAndRun(_pickFiles),
-                icon: const Icon(Icons.attach_file),
-                label: const Text('ملف أو مستند'),
               ),
-            ),
+            ],
           ],
         ),
       ),

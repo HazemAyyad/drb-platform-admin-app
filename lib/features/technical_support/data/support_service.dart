@@ -5,6 +5,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../../core/databases/api/dio_consumer.dart';
 import '../../../core/databases/api/end_points.dart';
 import '../../../core/media/media_upload_preparer.dart';
+import '../../../core/media/prepared_upload.dart';
 import '../../../platform/tenant_scope.dart';
 
 class SupportAttachment {
@@ -393,12 +394,12 @@ class SupportService {
   }) async {
     if (PlatformRuntime.installed &&
         _source != 'employee' &&
-        files.isNotEmpty) {
-      throw StateError('support_upload_not_available');
+        files.length > 1) {
+      throw MediaPreparationException('أرسل صورة واحدة في كل رسالة.');
     }
     final response = await _api.post(
       _path(EndPoints.supportConversationMessages(conversationId)),
-      data: PlatformRuntime.installed && _source != 'employee'
+      data: PlatformRuntime.installed && _source != 'employee' && files.isEmpty
           ? {'message': message.trim(), 'client_message_id': clientMessageId}
           : await _formData(
               message: message,
@@ -470,23 +471,26 @@ class SupportService {
       if (clientMessageId != null) 'client_message_id': clientMessageId,
       for (var i = 0; i < files.length; i++)
         'attachments[$i]':
-            await (await MediaUploadPreparer.prepareAttachmentForUpload(
-          XFile(files[i]),
-          allowedExtensions: const {
-            'pdf',
-            'doc',
-            'docx',
-            'xls',
-            'xlsx',
-            'txt',
-            'mp3',
-            'm4a',
-            'aac',
-            'ogg',
-            'wav'
-          },
-          maxBytes: 100 * 1024 * 1024,
-        ))
+            await (await (PlatformRuntime.installed && _source != 'employee'
+                    ? MediaUploadPreparer.prepareImageForUpload(XFile(files[i]),
+                        profile: ImageUploadProfile.profile)
+                    : MediaUploadPreparer.prepareAttachmentForUpload(
+                        XFile(files[i]),
+                        allowedExtensions: const {
+                          'pdf',
+                          'doc',
+                          'docx',
+                          'xls',
+                          'xlsx',
+                          'txt',
+                          'mp3',
+                          'm4a',
+                          'aac',
+                          'ogg',
+                          'wav'
+                        },
+                        maxBytes: 100 * 1024 * 1024,
+                      )))
                 .toMultipartFile(),
     });
   }

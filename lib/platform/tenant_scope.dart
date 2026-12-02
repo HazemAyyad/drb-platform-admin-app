@@ -218,7 +218,7 @@ class PlatformRuntime {
           request.method == 'POST' &&
               const ['me', 'platform-realtime/auth'].contains(relative) ||
           const ['POST', 'PUT'].contains(request.method) &&
-              request.data is Map &&
+              (request.data is Map || request.data is FormData) &&
               relative.startsWith('platform-support/conversations/') ||
           EmployeeSupportRoutes.allows(request.method, relative) &&
               const ['POST', 'PUT'].contains(request.method) &&
@@ -295,7 +295,7 @@ class PlatformRuntime {
         segments[0] == 'platform-media' &&
         segments[1] == captured.storeId &&
         segments[2] == captured.token.substring(4).split('.').first &&
-        RegExp(r'^(?:EmployeeImages|EmployeeDocumetImages|EmployeeTasksImages|AdminEmployeeTasksImages|EmployeeSubTasks/(?:EmployeeImages|AdminImages)|employeeTasksAudio|EmployeeSignatures/(?:Originals|Processed)|SalaryReceipts/(?:SignatureOriginals|Signatures)|SupportAttachments|ImportedAssets|profit-sale-media|SalesOrderMedia|SalesOrderNotes)/[A-Za-z0-9_\u0660-\u0669\u06f0-\u06f9-](?:[A-Za-z0-9_. \u0660-\u0669\u06f0-\u06f9-]{0,253}[A-Za-z0-9_.\u0660-\u0669\u06f0-\u06f9-])?$')
+        RegExp(r'^(?:EmployeeImages|EmployeeDocumetImages|EmployeeTasksImages|AdminEmployeeTasksImages|EmployeeSubTasks/(?:EmployeeImages|AdminImages)|employeeTasksAudio|EmployeeSignatures/(?:Originals|Processed)|SalaryReceipts/(?:SignatureOriginals|Signatures)|SupportAttachments|ImportedAssets|profit-sale-media|SalesOrderMedia|SalesOrderNotes|CustomerSupportImages)/[A-Za-z0-9_\u0660-\u0669\u06f0-\u06f9-](?:[A-Za-z0-9_. \u0660-\u0669\u06f0-\u06f9-]{0,253}[A-Za-z0-9_.\u0660-\u0669\u06f0-\u06f9-])?$')
             .hasMatch(segments.skip(pathCapability ? 5 : 3).join('/'));
   }
 

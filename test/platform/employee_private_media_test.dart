@@ -161,4 +161,19 @@ void main() {
     expect(() => shared(uri), throwsA(isA<SocketException>()));
     expect(shared(media('b', 'session-b', 'ImportedAssets/$name')), 'DIRECT');
   });
+
+  test('customer chat image capabilities stay within the current staff lease',
+      () {
+    activate('a', 'session-a');
+    const name = '11111111-1111-4111-8111-111111111111.png';
+    final uri = media('a', 'session-a', 'CustomerSupportImages/$name');
+    final shared =
+        PlatformNetworkGuard.connectionProxyFor(PlatformRuntime.lease);
+    expect(shared(uri), 'DIRECT');
+    expect(() => shared(media('b', 'session-a', 'CustomerSupportImages/$name')),
+        throwsA(isA<SocketException>()));
+    PlatformRuntime.invalidate();
+    activate('b', 'session-b');
+    expect(() => shared(uri), throwsA(isA<SocketException>()));
+  });
 }
