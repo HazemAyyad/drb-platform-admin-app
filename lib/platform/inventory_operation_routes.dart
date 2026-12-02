@@ -26,7 +26,8 @@ class InventoryOperationRoutes {
     'GET get/all/subcategories',
     'GET get/all/projects',
     'GET offer/packages',
-    'GET offer/packages/show'
+    'GET offer/packages/show',
+    'GET products/export-csv'
   };
   static const writes = {
     'POST create/product',
@@ -55,7 +56,13 @@ class InventoryOperationRoutes {
     'POST product/tags/update',
     'POST product/tags/deactivate',
     'POST product/tags/attach',
-    'POST product/tags/detach'
+    'POST product/tags/detach',
+    'POST add/product/to/closeouts',
+    'POST archive/closeout',
+    'POST add/combination',
+    'POST offer/packages',
+    'POST offer/packages/update',
+    'POST offer/packages/delete'
   };
   static bool allows(String method, String path) =>
       reads.contains('$method $path') || writes.contains('$method $path');

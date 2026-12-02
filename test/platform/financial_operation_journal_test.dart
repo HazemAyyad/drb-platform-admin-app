@@ -56,7 +56,9 @@ void main() {
       'maintenance/deliver',
       'store/expense',
       'debt-ledger/transaction',
-      'debt-ledger/transaction/4/delete'
+      'debt-ledger/transaction/4/delete',
+      'add/combination',
+      'offer/packages'
     ]) {
       final first = RequestOptions(
           path: path, method: 'POST', data: {'amount': 20, 'box_id': 1});
