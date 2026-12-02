@@ -70,6 +70,7 @@ class FinanceOperationRoutes {
     'POST debt-ledger/categories/{id}/update',
     'POST debt-ledger/categories/{id}/delete',
     'POST debt-ledger/person/meta',
+    'POST debt-ledger/person/share-link',
     'POST debt-ledger/transactions/archive',
     'POST debt-ledger/transactions/restore',
     'POST debt-ledger/transaction',
