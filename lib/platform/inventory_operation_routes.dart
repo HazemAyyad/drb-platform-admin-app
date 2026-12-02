@@ -27,7 +27,10 @@ class InventoryOperationRoutes {
     'GET get/all/projects',
     'GET offer/packages',
     'GET offer/packages/show',
-    'GET products/export-csv'
+    'GET products/export-csv',
+    'POST products/import-csv/preview',
+    'GET products/images-zip-exports',
+    'GET products/images-zip-exports/latest'
   };
   static const writes = {
     'POST create/product',
@@ -62,10 +65,18 @@ class InventoryOperationRoutes {
     'POST add/combination',
     'POST offer/packages',
     'POST offer/packages/update',
-    'POST offer/packages/delete'
+    'POST offer/packages/delete',
+    'POST products/import-csv',
+    'POST products/images-zip-exports'
   };
   static bool allows(String method, String path) =>
-      reads.contains('$method $path') || writes.contains('$method $path');
+      isRead(method, path) || isWrite(method, path);
   static bool isRead(String method, String path) =>
-      reads.contains('$method $path');
+      reads.contains('$method $path') ||
+      RegExp(r'^GET products/images-zip-exports/[1-9][0-9]{0,17}(?:/download)?$')
+          .hasMatch('$method $path');
+  static bool isWrite(String method, String path) =>
+      writes.contains('$method $path') ||
+      RegExp(r'^DELETE products/images-zip-exports/[1-9][0-9]{0,17}$')
+          .hasMatch('$method $path');
 }

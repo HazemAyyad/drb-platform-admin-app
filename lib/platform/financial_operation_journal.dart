@@ -82,8 +82,7 @@ class FinancialOperationJournal {
             CheckOperationRoutes.isWrite(request.method, path) ||
             PurchaseOperationRoutes.isWrite(request.method, path) ||
             SalesOperationRoutes.writes.contains('${request.method} $path') ||
-            InventoryOperationRoutes.writes
-                .contains('${request.method} $path') ||
+            InventoryOperationRoutes.isWrite(request.method, path) ||
             BoxOperationRoutes.writes.contains('${request.method} $path'))) {
       return id;
     }
