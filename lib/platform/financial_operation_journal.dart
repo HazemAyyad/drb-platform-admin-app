@@ -7,6 +7,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'employee_operation_requests.dart';
 import 'sales_operation_routes.dart';
 import 'box_operation_routes.dart';
+import 'inventory_operation_routes.dart';
 import 'tenant_scope.dart';
 
 abstract class FinancialOperationStorage {
@@ -71,6 +72,8 @@ class FinancialOperationJournal {
     final id = pool.prepare(request, path);
     if (id == null ||
         !(SalesOperationRoutes.writes.contains('${request.method} $path') ||
+            InventoryOperationRoutes.writes
+                .contains('${request.method} $path') ||
             BoxOperationRoutes.writes.contains('${request.method} $path'))) {
       return id;
     }
