@@ -1,6 +1,7 @@
 /// Audited admin/delegated employee contracts. Server permissions remain authoritative.
 class EmployeeManagementRoutes {
   static const reads = <String>{
+    'GET admin/users',
     'GET employee-reminders',
     'GET admin/employee-suggestions',
     'GET employees',

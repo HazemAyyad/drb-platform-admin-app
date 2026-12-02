@@ -4,6 +4,7 @@ import 'platform_environment.dart';
 import '../branding/store_branding.dart';
 import 'employee_operation_requests.dart';
 import 'employee_support_routes.dart';
+import 'sales_read_routes.dart';
 
 class TenantLease {
   TenantLease(
@@ -78,6 +79,7 @@ class PlatformRuntime {
         'POST platform-realtime/auth',
         'GET platform-support/conversations',
       ].contains('$method $path') ||
+      SalesReadRoutes.allows(method, path) ||
       EmployeeOperationRequests.allows(method, path) ||
       method == 'GET' && ownsPrivateMediaPath(path) ||
       method == 'GET' &&
