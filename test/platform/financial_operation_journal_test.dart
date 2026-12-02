@@ -152,4 +152,20 @@ void main() {
     expect(fixture.requests.last.headers['X-Operation-ID'], id);
     expect(vault.values, isEmpty);
   });
+
+  test('a cash transfer retains its receipt identity across a fresh lease',
+      () async {
+    await fixture.login();
+    final body = {'from_box_id': 1, 'to_box_id': 2, 'total': 30};
+    final request = RequestOptions(
+        path: 'transfer/box/balance', method: 'POST', data: body);
+    final id = await FinancialOperationJournal.current
+        .prepare(request, request.path, PlatformRuntime.lease!);
+    expect(id, isA<String>());
+    PlatformRuntime.invalidate();
+    await fixture.login();
+    await fixture.client().post('transfer/box/balance', data: body);
+    expect(fixture.requests.last.headers['X-Operation-ID'], id);
+    expect(vault.values, isEmpty);
+  });
 }

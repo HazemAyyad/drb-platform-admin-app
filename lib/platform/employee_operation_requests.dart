@@ -5,6 +5,7 @@ import 'tenant_scope.dart';
 import 'employee_management_routes.dart';
 import 'employee_support_routes.dart';
 import 'sales_operation_routes.dart';
+import 'box_operation_routes.dart';
 
 /// Pending keys live inside the lease, survive a controller rebuild, and are
 /// discarded on logout. A successful response ends the logical operation.
@@ -69,6 +70,7 @@ class EmployeeOperationRequests {
   };
   final Map<String, String> _pending = {};
   static bool allows(String method, String path) =>
+      BoxOperationRoutes.allows(method, path) ||
       SalesOperationRoutes.allows(method, path) ||
       routes.contains('$method $path') ||
       EmployeeManagementRoutes.allows(method, path) ||
@@ -88,6 +90,7 @@ class EmployeeOperationRequests {
     final route = '${options.method} $path';
     if (!allows(options.method, path) ||
         options.method == 'GET' ||
+        BoxOperationRoutes.isRead(options.method, path) ||
         SalesOperationRoutes.isRead(options.method, path) ||
         EmployeeManagementRoutes.isRead(options.method, path) ||
         reads.contains(route)) {

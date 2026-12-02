@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'employee_operation_requests.dart';
 import 'sales_operation_routes.dart';
+import 'box_operation_routes.dart';
 import 'tenant_scope.dart';
 
 abstract class FinancialOperationStorage {
@@ -69,7 +70,8 @@ class FinancialOperationJournal {
     final pool = EmployeeOperationRequests.current;
     final id = pool.prepare(request, path);
     if (id == null ||
-        !SalesOperationRoutes.writes.contains('${request.method} $path')) {
+        !(SalesOperationRoutes.writes.contains('${request.method} $path') ||
+            BoxOperationRoutes.writes.contains('${request.method} $path'))) {
       return id;
     }
     final fingerprint = request.extra['retail_operation_key'] as String;
