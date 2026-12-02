@@ -12,6 +12,7 @@ import 'platform/platform_session.dart';
 import 'platform/tenant_scope.dart';
 import 'branding/store_branding.dart';
 import 'platform/platform_push.dart';
+import 'platform/financial_operation_journal.dart';
 import 'core/services/employee_wifi_presence_service.dart';
 
 void main(List<String> args) async {
@@ -20,6 +21,7 @@ void main(List<String> args) async {
   try {
     final environment = PlatformEnvironment.fromBuild();
     PlatformRuntime.environment = environment;
+    FinancialOperationJournal.storage = SecureFinancialOperationStorage();
     if (!kIsWeb) HttpOverrides.global = PlatformNetworkGuard();
     await GetStorage.init('retail_preferences');
     await GetStorage.init('retail_branding');

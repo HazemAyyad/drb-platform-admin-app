@@ -4,6 +4,7 @@ import 'package:uuid/uuid.dart';
 import 'tenant_scope.dart';
 import 'employee_management_routes.dart';
 import 'employee_support_routes.dart';
+import 'sales_operation_routes.dart';
 
 /// Pending keys live inside the lease, survive a controller rebuild, and are
 /// discarded on logout. A successful response ends the logical operation.
@@ -68,6 +69,7 @@ class EmployeeOperationRequests {
   };
   final Map<String, String> _pending = {};
   static bool allows(String method, String path) =>
+      SalesOperationRoutes.allows(method, path) ||
       routes.contains('$method $path') ||
       EmployeeManagementRoutes.allows(method, path) ||
       EmployeeSupportRoutes.allows(method, path) ||
@@ -86,6 +88,7 @@ class EmployeeOperationRequests {
     final route = '${options.method} $path';
     if (!allows(options.method, path) ||
         options.method == 'GET' ||
+        SalesOperationRoutes.isRead(options.method, path) ||
         EmployeeManagementRoutes.isRead(options.method, path) ||
         reads.contains(route)) {
       return null;
@@ -103,6 +106,13 @@ class EmployeeOperationRequests {
         _pending[key] == options.extra['retail_operation_id']) {
       _pending.remove(key);
     }
+  }
+
+  void restore(RequestOptions options, String id) {
+    final key = options.extra['retail_operation_key'];
+    if (key is! String) throw StateError('operation_identity_required');
+    _pending[key] = id;
+    options.extra['retail_operation_id'] = id;
   }
 
   dynamic _canonical(dynamic value) {

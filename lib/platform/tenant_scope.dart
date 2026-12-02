@@ -5,6 +5,7 @@ import '../branding/store_branding.dart';
 import 'employee_operation_requests.dart';
 import 'employee_support_routes.dart';
 import 'sales_read_routes.dart';
+import 'financial_operation_journal.dart';
 
 class TenantLease {
   TenantLease(
@@ -119,7 +120,8 @@ class PlatformRuntime {
     dio.options.baseUrl = environment!.api;
     dio.options.followRedirects = false;
     dio.options.headers = {'Accept': 'application/json', 'lang': 'ar'};
-    dio.interceptors.add(InterceptorsWrapper(onRequest: (options, handler) {
+    dio.interceptors
+        .add(InterceptorsWrapper(onRequest: (options, handler) async {
       if (!valid(captured) ||
           !environment!.owns(options.uri) ||
           !options.uri.path.startsWith(Uri.parse(environment!.api).path) ||
@@ -162,14 +164,42 @@ class PlatformRuntime {
         'X-Store-ID': captured.storeId,
       };
       try {
-        final id = EmployeeOperationRequests.current.prepare(options, relative);
+        final id = await FinancialOperationJournal.current
+            .prepare(options, relative, captured);
         if (id != null) options.headers['X-Operation-ID'] = id;
       } catch (_) {
-        return handler.reject(_stale(options));
+        if (!valid(captured)) return handler.reject(_stale(options));
+        return handler.reject(DioException(
+            requestOptions: options,
+            type: DioExceptionType.badResponse,
+            response: Response(requestOptions: options, statusCode: 409, data: {
+              'code': 'financial_identity_unavailable',
+              'message': 'تعذر حفظ تأكيد العملية على الجهاز. أعد المحاولة.'
+            })));
       }
+      if (!valid(captured)) return handler.reject(_stale(options));
       options.cancelToken = captured.cancellation;
       handler.next(options);
-    }, onResponse: (response, handler) {
+    }, onResponse: (response, handler) async {
+      if (!valid(captured)) {
+        return handler.reject(_stale(response.requestOptions));
+      }
+      try {
+        await FinancialOperationJournal.current
+            .complete(response.requestOptions);
+      } catch (_) {
+        return handler.reject(DioException(
+            requestOptions: response.requestOptions,
+            type: DioExceptionType.badResponse,
+            response: Response(
+                requestOptions: response.requestOptions,
+                statusCode: 409,
+                data: {
+                  'code': 'financial_confirmation_pending',
+                  'message':
+                      'تعذر تأكيد العملية على الجهاز. أعد المحاولة بنفس البيانات.'
+                })));
+      }
       if (!valid(captured)) {
         return handler.reject(_stale(response.requestOptions));
       }
@@ -192,6 +222,12 @@ class PlatformRuntime {
               relative.startsWith('platform-support/conversations/') ||
           EmployeeSupportRoutes.allows(request.method, relative) &&
               const ['POST', 'PUT'].contains(request.method) &&
+              (request.data == null ||
+                  request.data is Map ||
+                  request.data is FormData) ||
+          EmployeeOperationRequests.allows(request.method, relative) &&
+              const ['POST', 'PUT', 'PATCH', 'DELETE']
+                  .contains(request.method) &&
               (request.data == null ||
                   request.data is Map ||
                   request.data is FormData);
@@ -259,7 +295,7 @@ class PlatformRuntime {
         segments[0] == 'platform-media' &&
         segments[1] == captured.storeId &&
         segments[2] == captured.token.substring(4).split('.').first &&
-        RegExp(r'^(?:EmployeeImages|EmployeeDocumetImages|EmployeeTasksImages|AdminEmployeeTasksImages|EmployeeSubTasks/(?:EmployeeImages|AdminImages)|employeeTasksAudio|EmployeeSignatures/(?:Originals|Processed)|SalaryReceipts/(?:SignatureOriginals|Signatures)|SupportAttachments|ImportedAssets)/[A-Za-z0-9_\u0660-\u0669\u06f0-\u06f9-](?:[A-Za-z0-9_. \u0660-\u0669\u06f0-\u06f9-]{0,253}[A-Za-z0-9_.\u0660-\u0669\u06f0-\u06f9-])?$')
+        RegExp(r'^(?:EmployeeImages|EmployeeDocumetImages|EmployeeTasksImages|AdminEmployeeTasksImages|EmployeeSubTasks/(?:EmployeeImages|AdminImages)|employeeTasksAudio|EmployeeSignatures/(?:Originals|Processed)|SalaryReceipts/(?:SignatureOriginals|Signatures)|SupportAttachments|ImportedAssets|profit-sale-media|SalesOrderMedia|SalesOrderNotes)/[A-Za-z0-9_\u0660-\u0669\u06f0-\u06f9-](?:[A-Za-z0-9_. \u0660-\u0669\u06f0-\u06f9-]{0,253}[A-Za-z0-9_.\u0660-\u0669\u06f0-\u06f9-])?$')
             .hasMatch(segments.skip(pathCapability ? 5 : 3).join('/'));
   }
 

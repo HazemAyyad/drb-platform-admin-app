@@ -3,7 +3,7 @@ import 'package:doctorbike/platform/tenant_scope.dart';
 
 void main() {
   test(
-      'sales bootstrap reads pass while sale writes and admin mutations stay closed',
+      'sales bootstrap reads and explicit writes pass while admin mutations stay closed',
       () {
     for (final path in [
       'all/instant/sales',
@@ -26,7 +26,7 @@ void main() {
       'cancel/profit/sale',
       'sales/daily-session/open'
     ]) {
-      expect(PlatformRuntime.allowedRequest('POST', path), isFalse);
+      expect(PlatformRuntime.allowedRequest('POST', path), isTrue);
     }
     expect(PlatformRuntime.allowedRequest('GET', 'all/products/../users'),
         isFalse);
