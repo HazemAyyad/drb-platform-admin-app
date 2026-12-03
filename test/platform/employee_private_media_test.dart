@@ -38,6 +38,8 @@ void main() {
       'SpecialTasksAdminImages/private.png',
       'SpecialTasksAudio/private.mp3',
       'EmployeePointsEvidence/private.png',
+      'SocialMessages/private.png',
+      'MetaRemote/private.media',
       'SupSpecialTasksAdminImages/private.png'
     ]) {
       final path = 'platform-media/a/session-a/1900000000/$signature/$resource';

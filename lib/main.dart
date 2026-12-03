@@ -15,6 +15,7 @@ import 'platform/platform_push.dart';
 import 'platform/financial_operation_journal.dart';
 import 'core/services/employee_wifi_presence_service.dart';
 import 'features/smart_home/data/smart_home_native_service.dart';
+import 'platform/social_media_scope.dart';
 
 void main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -23,6 +24,7 @@ void main(List<String> args) async {
     final environment = PlatformEnvironment.fromBuild();
     PlatformRuntime.environment = environment;
     PlatformRuntime.onBeforeTenantClear = () async {
+      SocialMediaScope.blockCurrent();
       try {
         await EmployeeWifiPresenceService.instance.stopNative();
       } finally {

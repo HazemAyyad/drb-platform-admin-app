@@ -3,9 +3,10 @@ import 'package:get/get.dart' hide Response, FormData, MultipartFile;
 import 'package:http_parser/http_parser.dart';
 
 import '../../../../core/databases/api/dio_consumer.dart';
+import '../../../../platform/tenant_scope.dart';
 
 class WhatsAppApiService {
-  DioConsumer get _api => Get.find<DioConsumer>();
+  final DioConsumer _api = Get.find<DioConsumer>();
   static const _base = '/whatsapp';
   static const _socialBase = '/social';
 
@@ -119,10 +120,12 @@ class WhatsAppApiService {
   }
 
   Future<Map<String, dynamic>> getProducts({String? search}) =>
-      _get('$_base/products', query: {
-        'per_page': 60,
-        if (search != null && search.trim().isNotEmpty) 'search': search.trim(),
-      });
+      _get('${PlatformRuntime.installed ? _socialBase : _base}/products',
+          query: {
+            'per_page': 60,
+            if (search != null && search.trim().isNotEmpty)
+              'search': search.trim(),
+          });
 
   Future<Map<String, dynamic>> sendProducts(
     int conversationId,

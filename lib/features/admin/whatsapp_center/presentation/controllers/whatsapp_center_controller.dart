@@ -24,6 +24,7 @@ import '../../../../../routes/app_routes.dart';
 import '../../../../../core/helpers/app_success_notice.dart';
 
 import '../../../../../core/helpers/app_failure_notice.dart';
+import '../../../../../platform/tenant_scope.dart';
 
 class WhatsAppCenterController extends GetxController {
   final WhatsAppApiService api;
@@ -54,7 +55,7 @@ class WhatsAppCenterController extends GetxController {
   final qrBytes = Rxn<Uint8List>();
   final selectedStatus = 'all'.obs;
   final selectedQuickFilter = 'all'.obs;
-  final selectedChannel = (userType == 'admin'
+  final selectedChannel = (PlatformRuntime.installed || userType == 'admin'
           ? 'all'
           : employeePermissionNames.contains('Social Center WhatsApp')
               ? 'whatsapp'

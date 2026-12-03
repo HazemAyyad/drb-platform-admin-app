@@ -23,12 +23,15 @@ import '../../../../../core/services/foreground_poller.dart';
 import '../../../../../core/services/coalesced_refresh.dart';
 
 import '../../../../../core/helpers/app_failure_notice.dart';
+import '../../../../../platform/tenant_scope.dart';
+import '../../../../../platform/social_media_scope.dart';
 
 class WhatsAppConversationController extends GetxController {
   static const _platformChannel = MethodChannel('dr_bike/platform_info');
   static final Map<String, Future<File>> _mediaFileRequests = {};
   static final Map<String, File> _resolvedMediaFiles = {};
   final WhatsAppApiService api;
+  final TenantLease? _lease = PlatformRuntime.lease;
   WhatsAppConversationController(this.api);
   final conversation = Rxn<WhatsAppConversation>();
   final messages = <WhatsAppMessage>[].obs;
@@ -228,12 +231,12 @@ class WhatsAppConversationController extends GetxController {
     });
   }
 
-  Future<void> send() async {
+  Future<void> send({String? retryClientMessageId}) async {
     final text = input.text.trim();
     if (text.isEmpty) return;
     final reply = replyingTo.value;
     final localId = _nextLocalMessageId--;
-    final clientMessageId =
+    final clientMessageId = retryClientMessageId ??
         '$channel-$id-${DateTime.now().microsecondsSinceEpoch}-${-localId}';
     final localMessage = WhatsAppMessage(
       id: localId,
@@ -280,7 +283,9 @@ class WhatsAppConversationController extends GetxController {
           type: 'text',
           body: text,
           status: 'failed',
-          errorMessage: 'تعذر الإرسال. اضغط مطولًا لإعادة المحاولة.',
+          errorMessage: PlatformRuntime.installed
+              ? 'تعذر تأكيد الإرسال. حدّث المحادثة قبل إعادة المحاولة.'
+              : 'تعذر الإرسال. اضغط مطولًا لإعادة المحاولة.',
           clientMessageId: clientMessageId,
           replyTo: reply,
           createdAt: localMessage.createdAt,
@@ -304,7 +309,9 @@ class WhatsAppConversationController extends GetxController {
       messages.removeWhere((item) => item.id == message.id);
       input.text = message.body ?? '';
       replyingTo.value = message.replyTo;
-      await send();
+      await send(
+          retryClientMessageId:
+              PlatformRuntime.installed ? message.clientMessageId : null);
       return;
     }
     if (sending.value) return;
@@ -857,7 +864,7 @@ class WhatsAppConversationController extends GetxController {
   }
 
   Future<File> getMediaFile(WhatsAppMessage message) {
-    final key = '${message.channel}-${message.id}';
+    final key = SocialMediaScope.cacheKey(_lease, message.channel, message.id);
     final resolved = _resolvedMediaFiles[key];
     if (resolved != null && resolved.existsSync()) {
       return Future<File>.value(resolved);
@@ -866,12 +873,14 @@ class WhatsAppConversationController extends GetxController {
     return _mediaFileRequests.putIfAbsent(key, () async {
       try {
         final cached = await DefaultCacheManager().getFileFromCache(key);
+        SocialMediaScope.assertCurrent(_lease);
         if (cached != null && await cached.file.exists()) {
           _resolvedMediaFiles[key] = cached.file;
           return cached.file;
         }
 
         final bytes = await _downloadMediaBytes(message);
+        SocialMediaScope.assertCurrent(_lease);
         final file = await DefaultCacheManager().putFile(
           'https://media-cache.doctorbike.local/$key',
           bytes,
@@ -879,6 +888,12 @@ class WhatsAppConversationController extends GetxController {
           fileExtension: _mediaExtension(message),
           maxAge: const Duration(days: 30),
         );
+        try {
+          SocialMediaScope.assertCurrent(_lease);
+        } catch (_) {
+          await DefaultCacheManager().removeFile(key);
+          rethrow;
+        }
         _resolvedMediaFiles[key] = file;
         return file;
       } finally {
