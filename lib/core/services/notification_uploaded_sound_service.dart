@@ -1,4 +1,7 @@
 import 'dart:io';
+import 'dart:convert';
+import 'package:crypto/crypto.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:dio/dio.dart';
@@ -8,6 +11,8 @@ import 'package:path_provider/path_provider.dart';
 
 import '../databases/api/dio_consumer.dart';
 import 'admin_notification_settings_api_service.dart';
+import '../../platform/tenant_scope.dart';
+import '../../platform/social_media_scope.dart';
 
 class NotificationUploadedSoundService {
   NotificationUploadedSoundService._();
@@ -22,9 +27,10 @@ class NotificationUploadedSoundService {
     required FlutterLocalNotificationsPlugin notifications,
   }) async {
     if (fcmToken.isEmpty || !Get.isRegistered<DioConsumer>()) return;
-
+    final lease = PlatformRuntime.lease;
     final api = AdminNotificationSettingsApiService();
     final manifest = await api.fetchSoundManifest();
+    SocialMediaScope.assertCurrent(lease);
     final rows = <Map<String, dynamic>>[];
 
     for (final sound in manifest.where((row) => row['source'] == 'uploaded')) {
@@ -51,13 +57,19 @@ class NotificationUploadedSoundService {
           extension: extension,
           url: sound['download_url']?.toString() ?? '',
           iosFilename: filename,
+          lease: lease,
         );
+        SocialMediaScope.assertCurrent(lease);
         await _validateNotificationDuration(file);
+        SocialMediaScope.assertCurrent(lease);
 
         if (Platform.isAndroid) {
-          channelId = 'dr_bike_custom_${id}_v$version';
+          final scope = _scope(lease);
+          channelId = 'dr_bike_custom_$scope${id}_v$version';
+          final package = (await PackageInfo.fromPlatform()).packageName;
+          SocialMediaScope.assertCurrent(lease);
           final soundUri =
-              'content://com.application.doctorbike.notification-sounds/${file.uri.pathSegments.last}';
+              'content://$package.notification-sounds/${file.uri.pathSegments.last}';
           final android = notifications.resolvePlatformSpecificImplementation<
               AndroidFlutterLocalNotificationsPlugin>();
           await android?.createNotificationChannel(
@@ -104,11 +116,13 @@ class NotificationUploadedSoundService {
     }
 
     if (rows.isNotEmpty) {
+      SocialMediaScope.assertCurrent(lease);
       await api.syncDeviceSounds(fcmToken: fcmToken, sounds: rows);
     }
   }
 
   Future<bool> playForegroundIfAvailable(Map<String, dynamic> payload) async {
+    final lease = PlatformRuntime.lease;
     final url = payload['notification_requested_sound_url']?.toString() ?? '';
     final id = payload['notification_requested_sound_id']?.toString() ?? '';
     final version =
@@ -129,8 +143,11 @@ class NotificationUploadedSoundService {
         extension: safeExtension,
         url: url,
         iosFilename: filename,
+        lease: lease,
       );
+      SocialMediaScope.assertCurrent(lease);
       await _player.stop();
+      SocialMediaScope.assertCurrent(lease);
       await _player.play(DeviceFileSource(file.path));
       return true;
     } catch (_) {
@@ -144,7 +161,10 @@ class NotificationUploadedSoundService {
     required String extension,
     required String url,
     required String iosFilename,
+    required TenantLease? lease,
   }) async {
+    SocialMediaScope.assertCurrent(lease);
+    final api = Get.find<DioConsumer>();
     if (url.isEmpty) throw StateError('رابط تحميل الصوت غير متوفر');
     final support = await getApplicationSupportDirectory();
     final directory = Platform.isIOS
@@ -153,21 +173,31 @@ class NotificationUploadedSoundService {
     if (!await directory.exists()) await directory.create(recursive: true);
     final safeIosName = iosFilename.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
     final name = Platform.isIOS && safeIosName.isNotEmpty
-        ? safeIosName
-        : 'sound_${id}_v$version.$extension';
+        ? '${_scope(lease)}$safeIosName'
+        : 'sound_${_scope(lease)}${id}_v$version.$extension';
     final file = File('${directory.path}/$name');
     if (!await file.exists() || await file.length() == 0) {
-      final response = await Get.find<DioConsumer>().get(
+      final response = await api.get(
         url,
         options: Options(responseType: ResponseType.bytes),
       );
+      SocialMediaScope.assertCurrent(lease);
       await file.writeAsBytes(
         List<int>.from(response.data as List),
         flush: true,
       );
     }
+    SocialMediaScope.assertCurrent(lease);
     return file;
   }
+
+  String _scope(TenantLease? lease) {
+    if (!PlatformRuntime.installed) return '';
+    SocialMediaScope.assertCurrent(lease);
+    return '${sha256.convert(utf8.encode('${PlatformRuntime.environment!.storageKey}|${lease!.storeId}|${lease.accountId}')).toString().substring(0, 20)}_';
+  }
+
+  Future<void> stop() => _player.stop();
 
   Future<void> _validateNotificationDuration(File file) async {
     final probe = AudioPlayer();

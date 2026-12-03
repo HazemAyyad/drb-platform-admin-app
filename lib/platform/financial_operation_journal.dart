@@ -16,6 +16,7 @@ import 'finance_operation_routes.dart';
 import 'business_operation_routes.dart';
 import 'general_data_operation_routes.dart';
 import 'social_operation_routes.dart';
+import 'notification_operation_routes.dart';
 import 'tenant_scope.dart';
 
 abstract class FinancialOperationStorage {
@@ -79,7 +80,8 @@ class FinancialOperationJournal {
     final pool = EmployeeOperationRequests.current;
     final id = pool.prepare(request, path);
     if (id == null ||
-        !(SocialOperationRoutes.isWrite(request.method, path) ||
+        !(NotificationOperationRoutes.isWrite(request.method, path) ||
+            SocialOperationRoutes.isWrite(request.method, path) ||
             GeneralDataOperationRoutes.isWrite(request.method, path) ||
             BusinessOperationRoutes.isWrite(request.method, path) ||
             FinanceOperationRoutes.isWrite(request.method, path) ||

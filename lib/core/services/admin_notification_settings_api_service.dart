@@ -7,7 +7,7 @@ import '../databases/api/dio_consumer.dart';
 import '../databases/api/end_points.dart';
 
 class AdminNotificationSettingsApiService {
-  DioConsumer get _api => Get.find<DioConsumer>();
+  final DioConsumer _api = Get.find<DioConsumer>();
 
   Future<List<Map<String, dynamic>>> fetchCatalog() async {
     final res = await _api.get(EndPoints.adminNotificationCatalog);

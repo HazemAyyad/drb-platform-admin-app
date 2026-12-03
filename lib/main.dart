@@ -16,6 +16,7 @@ import 'platform/financial_operation_journal.dart';
 import 'core/services/employee_wifi_presence_service.dart';
 import 'features/smart_home/data/smart_home_native_service.dart';
 import 'platform/social_media_scope.dart';
+import 'core/services/notification_uploaded_sound_service.dart';
 
 void main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -28,7 +29,11 @@ void main(List<String> args) async {
       try {
         await EmployeeWifiPresenceService.instance.stopNative();
       } finally {
-        await SmartHomeNativeService.clearSelectedStore();
+        try {
+          await SmartHomeNativeService.clearSelectedStore();
+        } finally {
+          await NotificationUploadedSoundService.instance.stop();
+        }
       }
     };
     FinancialOperationJournal.storage = SecureFinancialOperationStorage();
