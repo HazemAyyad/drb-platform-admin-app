@@ -9,6 +9,7 @@ import '../../../../../core/services/notification_firebase_service.dart';
 import '../../../../../core/helpers/app_success_notice.dart';
 
 import '../../../../../core/helpers/app_failure_notice.dart';
+
 class AdminNotificationSettingsController extends GetxController {
   final _api = AdminNotificationSettingsApiService();
   final _player = AudioPlayer();
@@ -248,10 +249,12 @@ class AdminNotificationSettingsController extends GetxController {
       await Get.dialog<void>(
         AlertDialog(
           icon: const Icon(Icons.check_circle, color: Colors.green, size: 48),
-          title: const Text('تم إرسال الإشعار'),
+          title: Text(summary.containsKey('push_queued')
+              ? 'تم حفظ الإشعار'
+              : 'تم إرسال الإشعار'),
           content: Text(
             'المستلمون: ${summary['created'] ?? 0}\n'
-            'Push ناجح: ${summary['push_sent'] ?? 0}\n'
+            '${summary.containsKey('push_queued') ? 'بانتظار الإرسال للجهاز: ${summary['push_queued'] ?? 0}' : 'Push ناجح: ${summary['push_sent'] ?? 0}'}\n'
             'محفوظ بدون وصول Push: ${(summary['push_failed'] ?? 0) + (summary['in_app_only'] ?? 0)}',
             textAlign: TextAlign.center,
           ),

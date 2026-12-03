@@ -58,7 +58,10 @@ void main(List<String> args) async {
         if (config == null) return;
         final push = PlatformPush(config,
             current: () => session.pushBinding,
-            register: session.registerPushDevice);
+            register: session.registerPushDevice,
+            onRegistered: (token, notifications) =>
+                NotificationUploadedSoundService.instance.syncForAdminDevice(
+                    fcmToken: token, notifications: notifications));
         final clearServices = PlatformRuntime.onBeforeTenantClear;
         PlatformRuntime.onBeforeTenantClear = () async {
           try {

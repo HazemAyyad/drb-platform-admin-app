@@ -10,6 +10,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:uuid/uuid.dart';
 import 'push_binding.dart';
+import 'push_presentation.dart';
 
 const _storage = FlutterSecureStorage();
 const _activeKey = 'retail.push.active.v1';
@@ -98,19 +99,15 @@ Future<void> _show(
     return;
   }
   final id = message.data['event_id'].toString();
+  if (current != null &&
+      message.data['notification_foreground_banner'] == '0') {
+    return;
+  }
   await plugin.show(
     id.hashCode & 0x7fffffff,
     message.data['title'],
     message.data['body'],
-    const NotificationDetails(
-      android: AndroidNotificationDetails(
-        'retail_platform_updates',
-        'إشعارات المتجر',
-        importance: Importance.high,
-        priority: Priority.high,
-        icon: '@drawable/ic_notification',
-      ),
-    ),
+    NotificationDetails(android: PushPresentation.android(message.data)),
   );
 }
 
@@ -128,9 +125,12 @@ Future<void> platformPushBackground(RemoteMessage message) async {
 /// Session changes invalidate local delivery immediately. Network registration
 /// is serialized and late responses cannot restore an earlier account binding.
 class PlatformPush {
-  PlatformPush(this.config, {required this.current, required this.register});
+  PlatformPush(this.config,
+      {required this.current, required this.register, this.onRegistered});
   final PlatformPushConfig config;
   final PushBinding? Function() current;
+  final Future<void> Function(String, FlutterLocalNotificationsPlugin)?
+      onRegistered;
   final Future<void> Function(
     String installation,
     String token,
@@ -220,6 +220,16 @@ class PlatformPush {
         return;
       }
       _registered = serialized;
+      if (onRegistered != null) {
+        final notifications = await _localNotifications();
+        if (revision != _revision ||
+            _disposed ||
+            jsonEncode(current()?.toJson()) != serialized) {
+          return;
+        }
+        unawaited(
+            onRegistered!(token, notifications).catchError((Object _) {}));
+      }
     }).catchError((Object _) {
       _registered = null;
     }).whenComplete(() {
