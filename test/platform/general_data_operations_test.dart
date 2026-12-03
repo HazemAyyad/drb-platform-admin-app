@@ -20,6 +20,9 @@ void main() {
       ('DELETE', 'banks/7'),
       ('POST', 'restore/special/task'),
       ('PUT', 'sales/settings'),
+      ('POST', 'employees/7/points/add'),
+      ('POST', 'employees/7/points/deduct'),
+      ('PUT', 'employee-reward-rules/7'),
     ]) {
       final journal = EmployeeOperationRequests();
       final first = RequestOptions(method: route.$1, data: {'value': 7});

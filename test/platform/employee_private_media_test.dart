@@ -37,6 +37,7 @@ void main() {
       'NoteAttachments/private.pdf',
       'SpecialTasksAdminImages/private.png',
       'SpecialTasksAudio/private.mp3',
+      'EmployeePointsEvidence/private.png',
       'SupSpecialTasksAdminImages/private.png'
     ]) {
       final path = 'platform-media/a/session-a/1900000000/$signature/$resource';
