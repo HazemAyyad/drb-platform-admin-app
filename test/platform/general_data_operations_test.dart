@@ -10,6 +10,10 @@ void main() {
         RequestOptions(method: 'POST', data: {'special_task_id': 7});
     expect(journal.prepare(request, 'show/special/task'), isNull);
     expect(request.extra, isEmpty);
+    expect(
+        journal.prepare(RequestOptions(method: 'POST', data: {'box_id': 7}),
+            'box/logs/report'),
+        isNull);
   });
 
   test('bank, task and preference writes keep one identity until completion',
@@ -23,6 +27,9 @@ void main() {
       ('POST', 'employees/7/points/add'),
       ('POST', 'employees/7/points/deduct'),
       ('PUT', 'employee-reward-rules/7'),
+      ('PUT', 'admin/employees/7/attendance/day'),
+      ('POST', 'employee/attendance/overtime-requests/7/approve'),
+      ('POST', 'add/deposit'),
     ]) {
       final journal = EmployeeOperationRequests();
       final first = RequestOptions(method: route.$1, data: {'value': 7});

@@ -21,6 +21,7 @@ class GeneralDataOperationRoutes {
     'POST admin/subcategories/by-category',
   };
   static const writes = <String>{
+    'POST add/deposit',
     'PUT sales/settings',
     'POST banks',
     'POST create/special/task',

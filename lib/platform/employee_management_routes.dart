@@ -1,6 +1,8 @@
 /// Audited admin/delegated employee contracts. Server permissions remain authoritative.
 class EmployeeManagementRoutes {
   static const reads = <String>{
+    'GET employee/attendance/weekly-off-import-candidates',
+    'GET employee/attendance/overtime-requests',
     'GET employees/points/categories',
     'GET employee-points/employees',
     'GET employee-points/reports',
@@ -33,6 +35,7 @@ class EmployeeManagementRoutes {
     'GET employee/task/performance',
   };
   static const writes = <String>{
+    'POST employee/attendance/import-weekly-off-day',
     'POST employee-reward-rules',
     'POST employee-point-categories',
     'POST employee-point-rules',
@@ -66,6 +69,8 @@ class EmployeeManagementRoutes {
   static bool allows(String method, String path) =>
       isRead(method, path) ||
       writes.contains('$method $path') ||
+      RegExp(r'^(?:POST admin/employees/[1-9][0-9]{0,17}/attendance/manual-checkout|PUT admin/employees/[1-9][0-9]{0,17}/attendance/day|POST employee/attendance/overtime-requests/[1-9][0-9]{0,17}/(?:approve|reject))$')
+          .hasMatch('$method $path') ||
       RegExp(r'^(?:(?:PUT|DELETE) employee-(?:reward-rules|point-categories|point-rules)/[1-9][0-9]{0,17}|POST employee-point-rules/[1-9][0-9]{0,17}/run|POST employees/[1-9][0-9]{0,17}/(?:points/(?:add|deduct)|point-rule-overrides)|DELETE employees/[1-9][0-9]{0,17}/point-rule-overrides/[1-9][0-9]{0,17})$')
           .hasMatch('$method $path') ||
       RegExp(r'^(?:(?:PUT|DELETE) employee-reminders/[1-9][0-9]{0,17}|PUT admin/employee-suggestions/[1-9][0-9]{0,17})$')

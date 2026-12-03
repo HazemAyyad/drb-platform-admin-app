@@ -1,6 +1,7 @@
 /// Cash-box contracts audited together with their original visibility rules.
 class BoxOperationRoutes {
   static const reads = {
+    'POST box/logs/report',
     'GET get/shown/boxes',
     'GET get/hidden/boxes',
     'GET all/box/logs',
