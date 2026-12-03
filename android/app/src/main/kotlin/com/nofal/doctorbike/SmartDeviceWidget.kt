@@ -93,7 +93,7 @@ class SmartDeviceWidget : AppWidgetProvider() {
             payload.put(dpId, nextValue)
         }
         if (payload.length() == 0) return
-        bumpActionVersion(widgetId)
+        val operationVersion = bumpActionVersion(widgetId)
         val pendingResult = goAsync()
 
         data.put(KEY_STATUS, "جاري التنفيذ...")
@@ -114,6 +114,7 @@ class SmartDeviceWidget : AppWidgetProvider() {
                 switches,
                 if (toggleAll) null else index,
                 widgetId,
+                operationVersion,
                 pendingResult::finish,
             )
             return
@@ -135,6 +136,7 @@ class SmartDeviceWidget : AppWidgetProvider() {
                         switches,
                         if (toggleAll) null else index,
                         widgetId,
+                        operationVersion,
                         pendingResult::finish,
                     )
                 }
@@ -316,8 +318,10 @@ class SmartDeviceWidget : AppWidgetProvider() {
         switches: JSONArray,
         switchIndex: Int?,
         widgetId: Int,
+        operationVersion: Long,
         onDone: () -> Unit,
     ) {
+        if ((actionVersions[widgetId] ?: 0L) != operationVersion) { onDone(); return }
         val publish = {
             publishToggleToDevice(
                 context,
@@ -327,6 +331,7 @@ class SmartDeviceWidget : AppWidgetProvider() {
                 switches,
                 switchIndex,
                 widgetId,
+                operationVersion,
                 onDone,
             )
         }
@@ -372,13 +377,16 @@ class SmartDeviceWidget : AppWidgetProvider() {
         switches: JSONArray,
         switchIndex: Int?,
         widgetId: Int,
+        operationVersion: Long,
         onDone: () -> Unit,
     ) {
+        if ((actionVersions[widgetId] ?: 0L) != operationVersion) { onDone(); return }
         val device = ThingHomeSdk.newDeviceInstance(tuyaDeviceId)
         device.publishDps(
             payload,
             object : IResultCallback {
                 override fun onSuccess() {
+                    if ((actionVersions[widgetId] ?: 0L) != operationVersion) { device.onDestroy(); onDone(); return }
                     bumpActionVersion(widgetId)
                     Log.d(TAG, "publish succeeded widgetId=$widgetId deviceId=$tuyaDeviceId")
                     val data = readWidgetData(context, widgetId) ?: JSONObject()
@@ -574,7 +582,9 @@ class SmartDeviceWidget : AppWidgetProvider() {
         private val pendingVerifications = ConcurrentHashMap.newKeySet<Int>()
         private val actionVersions = ConcurrentHashMap<Int, Long>()
         private fun bumpActionVersion(widgetId: Int) = synchronized(actionVersions) {
-            actionVersions[widgetId] = (actionVersions[widgetId] ?: 0L) + 1L
+            val next = (actionVersions[widgetId] ?: 0L) + 1L
+            actionVersions[widgetId] = next
+            next
         }
         private const val EXTRA_SWITCH_INDEX = "switch_index"
         private const val EXTRA_TARGET_STATE = "target_state"
@@ -595,6 +605,20 @@ class SmartDeviceWidget : AppWidgetProvider() {
         private const val KEY_TUYA_UID = "tuya_uid"
         private const val KEY_TUYA_PASSWORD = "tuya_password"
         private const val KEY_SWITCHES = "switches"
+
+        fun clearStore(context: Context) {
+            val manager = AppWidgetManager.getInstance(context)
+            val ids = manager.getAppWidgetIds(ComponentName(context, SmartDeviceWidget::class.java))
+            (ids.toList() + actionVersions.keys).distinct().forEach { bumpActionVersion(it) }
+            widgetPreferences(context).edit().clear().commit()
+            pendingPreferences(context).edit().clear().commit()
+            val legacy = HomeWidgetPlugin.getData(context)
+            val editor = legacy.edit()
+            legacy.all.keys.filter { it.startsWith("smart_device_widget_") }.forEach { editor.remove(it) }
+            editor.commit()
+            pendingVerifications.clear()
+            SmartDeviceWidget().onUpdate(context, manager, ids)
+        }
 
         fun requestPin(context: Context, config: String): Boolean {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || config.isBlank()) return false
@@ -700,7 +724,7 @@ class SmartDeviceWidget : AppWidgetProvider() {
         }
 
         private fun saveWidgetData(context: Context, widgetId: Int, data: JSONObject) {
-            if (widgetId == AppWidgetManager.INVALID_APPWIDGET_ID) return
+            if (widgetId == AppWidgetManager.INVALID_APPWIDGET_ID || !widgetPreferences(context).contains(widgetKey(widgetId))) return
             widgetPreferences(context).edit().putString(widgetKey(widgetId), data.toString()).apply()
         }
 

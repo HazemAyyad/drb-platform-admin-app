@@ -708,7 +708,7 @@ class _NoValue {
 const _noValue = _NoValue();
 
 class SmartHomeApiService {
-  DioConsumer get _api => Get.find<DioConsumer>();
+  final DioConsumer _api = Get.find<DioConsumer>();
 
   Future<SmartHomeBootstrapModel> getBootstrap({
     int? userId,

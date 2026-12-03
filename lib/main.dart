@@ -14,6 +14,7 @@ import 'branding/store_branding.dart';
 import 'platform/platform_push.dart';
 import 'platform/financial_operation_journal.dart';
 import 'core/services/employee_wifi_presence_service.dart';
+import 'features/smart_home/data/smart_home_native_service.dart';
 
 void main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -21,6 +22,13 @@ void main(List<String> args) async {
   try {
     final environment = PlatformEnvironment.fromBuild();
     PlatformRuntime.environment = environment;
+    PlatformRuntime.onBeforeTenantClear = () async {
+      try {
+        await EmployeeWifiPresenceService.instance.stopNative();
+      } finally {
+        await SmartHomeNativeService.clearSelectedStore();
+      }
+    };
     FinancialOperationJournal.storage = SecureFinancialOperationStorage();
     if (!kIsWeb) HttpOverrides.global = PlatformNetworkGuard();
     await GetStorage.init('retail_preferences');
@@ -44,9 +52,13 @@ void main(List<String> args) async {
         final push = PlatformPush(config,
             current: () => session.pushBinding,
             register: session.registerPushDevice);
+        final clearServices = PlatformRuntime.onBeforeTenantClear;
         PlatformRuntime.onBeforeTenantClear = () async {
-          await EmployeeWifiPresenceService.instance.stopNative();
-          await push.clear();
+          try {
+            await clearServices?.call();
+          } finally {
+            await push.clear();
+          }
         };
         session.addListener(push.refresh);
         await push.start();

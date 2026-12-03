@@ -1,3 +1,5 @@
+import 'dart:async';
+import '../../../platform/tenant_scope.dart';
 import 'package:flutter/services.dart';
 
 class SmartHomeNativeStatus {
@@ -300,6 +302,91 @@ class SmartHomeNativeBleScanResult {
 
 class SmartHomeNativeService {
   static const MethodChannel _channel = MethodChannel('dr_bike/smart_home');
+  final TenantLease? _capturedLease = PlatformRuntime.lease;
+  static TenantLease? _nativeLease;
+  static String? _nativeSdkUid;
+  static TenantLease? _blockedLease;
+  static Future<void> _loginQueue = Future<void>.value();
+
+  static Future<T> _serialized<T>(Future<T> Function() action) async {
+    final previous = _loginQueue;
+    final done = Completer<void>();
+    _loginQueue = done.future;
+    await previous;
+    try {
+      return await action();
+    } finally {
+      done.complete();
+    }
+  }
+
+  static bool _current(TenantLease? lease) =>
+      PlatformRuntime.valid(lease) && !identical(lease, _blockedLease);
+
+  Future<Map<dynamic, dynamic>?> _invokeMap(String method,
+      [dynamic arguments]) async {
+    if (PlatformRuntime.environment == null) {
+      return _channel.invokeMapMethod<dynamic, dynamic>(method, arguments);
+    }
+    final captured = _capturedLease;
+    void check() {
+      if (!_current(captured)) {
+        throw PlatformException(
+            code: 'store_context_changed', message: 'تغير سياق المحل.');
+      }
+    }
+
+    check();
+    if (method == 'loginWithUid') {
+      return _serialized(() async {
+        check();
+        _nativeLease = null;
+        _nativeSdkUid = null;
+        await _channel.invokeMethod<bool>('logout');
+        check();
+        final result =
+            await _channel.invokeMapMethod<dynamic, dynamic>(method, arguments);
+        if (!_current(captured)) {
+          await _channel.invokeMethod<bool>('logout');
+          check();
+        }
+        if (result?['success'] == true) {
+          _nativeLease = captured;
+          _nativeSdkUid = result?['uid']?.toString();
+        }
+        return result;
+      });
+    }
+    if (method != 'status' && !identical(captured, _nativeLease)) {
+      throw PlatformException(
+          code: 'smart_home_login_required',
+          message: 'يلزم ربط الأجهزة بالمحل المحدد.');
+    }
+    final scopedArguments = method == 'status'
+        ? arguments
+        : <String, dynamic>{
+            if (arguments is Map) ...Map<String, dynamic>.from(arguments),
+            'platformExpectedSdkUid': _nativeSdkUid ?? '',
+          };
+    final result = await _channel.invokeMapMethod<dynamic, dynamic>(
+        method, scopedArguments);
+    check();
+    return result;
+  }
+
+  static Future<void> clearSelectedStore() async {
+    _blockedLease = PlatformRuntime.lease;
+    _nativeLease = null;
+    _nativeSdkUid = null;
+    try {
+      await _channel.invokeMethod<void>('stopPairing');
+    } on MissingPluginException {
+      return;
+    }
+    await _serialized(() async {
+      await _channel.invokeMethod<bool>('logout', {'clearWidgets': true});
+    });
+  }
 
   Future<SmartHomeNativeLoginResult> loginWithUid({
     required String countryCode,
@@ -307,7 +394,7 @@ class SmartHomeNativeService {
     required String password,
   }) async {
     try {
-      final result = await _channel.invokeMapMethod<dynamic, dynamic>(
+      final result = await _invokeMap(
         'loginWithUid',
         {
           'countryCode': countryCode,
@@ -335,7 +422,7 @@ class SmartHomeNativeService {
 
   Future<SmartHomeNativeHomeResult> createHome({required String name}) async {
     try {
-      final result = await _channel.invokeMapMethod<dynamic, dynamic>(
+      final result = await _invokeMap(
         'createHome',
         {'name': name},
       );
@@ -365,7 +452,7 @@ class SmartHomeNativeService {
     required String password,
   }) async {
     try {
-      final result = await _channel.invokeMapMethod<dynamic, dynamic>(
+      final result = await _invokeMap(
         'startWifiPairing',
         {
           'tuyaHomeId': tuyaHomeId,
@@ -404,7 +491,7 @@ class SmartHomeNativeService {
     required bool replace,
   }) async {
     try {
-      final result = await _channel.invokeMapMethod<dynamic, dynamic>(
+      final result = await _invokeMap(
         'saveDeviceSchedule',
         {
           'tuyaDeviceId': tuyaDeviceId,
@@ -442,7 +529,7 @@ class SmartHomeNativeService {
     required String taskName,
   }) async {
     try {
-      final result = await _channel.invokeMapMethod<dynamic, dynamic>(
+      final result = await _invokeMap(
         'deleteDeviceSchedule',
         {'tuyaDeviceId': tuyaDeviceId, 'taskName': taskName},
       );
@@ -489,7 +576,7 @@ class SmartHomeNativeService {
     int days = 30,
   }) async {
     try {
-      final result = await _channel.invokeMapMethod<dynamic, dynamic>(
+      final result = await _invokeMap(
         'getSceneLogs',
         {'tuyaHomeId': tuyaHomeId, 'days': days},
       );
@@ -531,7 +618,7 @@ class SmartHomeNativeService {
     Map<String, dynamic> arguments,
   ) async {
     try {
-      final result = await _channel.invokeMapMethod<dynamic, dynamic>(
+      final result = await _invokeMap(
         method,
         arguments,
       );
@@ -557,7 +644,7 @@ class SmartHomeNativeService {
     int timeoutMs = 10000,
   }) async {
     try {
-      final result = await _channel.invokeMapMethod<dynamic, dynamic>(
+      final result = await _invokeMap(
         'scanBluetoothDevices',
         {'timeoutMs': timeoutMs},
       );
@@ -586,7 +673,7 @@ class SmartHomeNativeService {
     required String password,
   }) async {
     try {
-      final result = await _channel.invokeMapMethod<dynamic, dynamic>(
+      final result = await _invokeMap(
         'startBluetoothPairing',
         {
           'tuyaHomeId': tuyaHomeId,
@@ -618,7 +705,7 @@ class SmartHomeNativeService {
     String? tuyaHomeId,
   }) async {
     try {
-      final result = await _channel.invokeMapMethod<dynamic, dynamic>(
+      final result = await _invokeMap(
         'getDeviceStatus',
         {
           'tuyaDeviceId': tuyaDeviceId,
@@ -653,7 +740,7 @@ class SmartHomeNativeService {
     required String name,
   }) async {
     try {
-      final result = await _channel.invokeMapMethod<dynamic, dynamic>(
+      final result = await _invokeMap(
         'renameDevice',
         {'tuyaDeviceId': tuyaDeviceId, 'name': name},
       ).timeout(
@@ -694,7 +781,7 @@ class SmartHomeNativeService {
     String? tuyaHomeId,
   }) async {
     try {
-      final result = await _channel.invokeMapMethod<dynamic, dynamic>(
+      final result = await _invokeMap(
         'removeDevice',
         {
           'tuyaDeviceId': tuyaDeviceId,
@@ -733,7 +820,7 @@ class SmartHomeNativeService {
     required dynamic value,
   }) async {
     try {
-      final result = await _channel.invokeMapMethod<dynamic, dynamic>(
+      final result = await _invokeMap(
         'publishDps',
         {
           'tuyaDeviceId': tuyaDeviceId,
@@ -768,6 +855,9 @@ class SmartHomeNativeService {
   }
 
   Future<void> stopPairing() async {
+    if (PlatformRuntime.environment != null && !_current(_capturedLease)) {
+      return;
+    }
     try {
       await _channel.invokeMethod<void>('stopPairing');
     } on MissingPluginException {
@@ -777,7 +867,7 @@ class SmartHomeNativeService {
 
   Future<SmartHomeNativeStatus> getStatus() async {
     try {
-      final result = await _channel.invokeMapMethod<dynamic, dynamic>('status');
+      final result = await _invokeMap('status');
       return SmartHomeNativeStatus.fromMap(result ?? const {});
     } on MissingPluginException {
       return const SmartHomeNativeStatus(

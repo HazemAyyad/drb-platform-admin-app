@@ -36,6 +36,7 @@ import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import com.thingclips.smart.android.user.api.ILoginCallback
+import com.thingclips.smart.android.user.api.ILogoutCallback
 import com.thingclips.smart.android.user.bean.User
 import com.thingclips.smart.home.sdk.ThingHomeSdk
 import com.thingclips.smart.home.sdk.bean.HomeBean
@@ -196,6 +197,11 @@ class MainActivity : FlutterFragmentActivity() {
             }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, smartHomeChannelName)
             .setMethodCallHandler { call, result ->
+                val expectedSdkUid = call.argument<String>("platformExpectedSdkUid")
+                if (expectedSdkUid != null && ThingHomeSdk.getUserInstance().user?.uid != expectedSdkUid) {
+                    result.error("smart_home_session_changed", "Smart home session changed", null)
+                    return@setMethodCallHandler
+                }
                 when (call.method) {
                     "status" -> result.success(
                         mapOf(
@@ -205,6 +211,20 @@ class MainActivity : FlutterFragmentActivity() {
                         )
                     )
                     "loginWithUid" -> loginTuyaWithUid(call, result)
+                    "logout" -> {
+                        stopSmartHomeActivator()
+                        if (call.argument<Boolean>("clearWidgets") == true) SmartDeviceWidget.clearStore(applicationContext)
+                        if (!DoctorBikeApplication.tuyaInitialized) {
+                            result.success(true)
+                        } else {
+                            ThingHomeSdk.getUserInstance().logout(object : ILogoutCallback {
+                                override fun onSuccess() { result.success(true) }
+                                override fun onError(errorCode: String?, errorMsg: String?) {
+                                    result.error("tuya_logout_failed", "Unable to clear smart home session", null)
+                                }
+                            })
+                        }
+                    }
                     "createHome" -> createTuyaHome(call, result)
                     "startWifiPairing" -> startTuyaWifiPairing(call, result)
                     "scanBluetoothDevices" -> scanTuyaBluetoothDevices(call, result)

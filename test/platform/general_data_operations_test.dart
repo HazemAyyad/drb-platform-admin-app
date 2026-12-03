@@ -30,6 +30,8 @@ void main() {
       ('PUT', 'admin/employees/7/attendance/day'),
       ('POST', 'employee/attendance/overtime-requests/7/approve'),
       ('POST', 'add/deposit'),
+      ('POST', 'smart-home/devices/7/control-log'),
+      ('PUT', 'smart-home/devices/7/permissions'),
     ]) {
       final journal = EmployeeOperationRequests();
       final first = RequestOptions(method: route.$1, data: {'value': 7});
