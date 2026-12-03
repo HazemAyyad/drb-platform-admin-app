@@ -22,6 +22,7 @@ import 'notification_operation_routes.dart';
 /// discarded on logout. A successful response ends the logical operation.
 class EmployeeOperationRequests {
   static const routes = <String>{
+    'PUT app/settings',
     'GET employee/reminders',
     'GET employee/suggestions',
     'POST employee/suggestions',

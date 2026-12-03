@@ -80,7 +80,8 @@ class FinancialOperationJournal {
     final pool = EmployeeOperationRequests.current;
     final id = pool.prepare(request, path);
     if (id == null ||
-        !(NotificationOperationRoutes.isWrite(request.method, path) ||
+        !('${request.method} $path' == 'PUT app/settings' ||
+            NotificationOperationRoutes.isWrite(request.method, path) ||
             SocialOperationRoutes.isWrite(request.method, path) ||
             GeneralDataOperationRoutes.isWrite(request.method, path) ||
             BusinessOperationRoutes.isWrite(request.method, path) ||

@@ -4,6 +4,21 @@ import 'package:doctorbike/platform/employee_operation_requests.dart';
 import 'package:doctorbike/platform/notification_operation_routes.dart';
 
 void main() {
+  test('app settings writes receive an operation identity', () {
+    final operations = EmployeeOperationRequests();
+    final first = operations.prepare(
+        RequestOptions(
+            method: 'PUT',
+            data: {'inventory_costing_method': 'moving_average'}),
+        'app/settings');
+    final retry = operations.prepare(
+        RequestOptions(
+            method: 'PUT',
+            data: {'inventory_costing_method': 'moving_average'}),
+        'app/settings');
+    expect(first, isNotNull);
+    expect(retry, first);
+  });
   test(
       'sound downloads remain reads and policy writes retain operation identity',
       () {
