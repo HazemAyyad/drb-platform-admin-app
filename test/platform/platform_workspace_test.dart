@@ -83,6 +83,72 @@ void main() {
     });
   }
 
+  testWidgets('store picker shows each logo and personal entry time',
+      (tester) async {
+    Get.testMode = true;
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    final fixture = PlatformFixture();
+    fixture.brands['a'] = {
+      ...brandingFixture('a'),
+      'logo_base64':
+          'iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAACXBIWXMAAA7EAAAOxAGVKw4bAAAAFElEQVQImWOUq45igAEmBiSAmwMAMD4A+y4AWjQAAAAASUVORK5CYII=',
+    };
+    fixture.lastEntries['a'] = '2026-12-03T10:30:00Z';
+    await tester.runAsync(() => fixture.session.restore());
+    await tester.pumpWidget(sessionHost(fixture));
+    await tester.runAsync(() => fixture.login());
+    await tester.pumpAndSettle();
+    final first = find.byKey(const Key('store-a'));
+    final second = find.byKey(const Key('store-b'));
+    expect(
+      find.byWidgetPredicate((widget) =>
+          widget is Image &&
+          widget.image == const AssetImage('assets/images/drb_store_picker.png')),
+      findsOneWidget,
+    );
+    final context = tester.element(first);
+    final localizations = MaterialLocalizations.of(context);
+    final entry = DateTime.parse(fixture.lastEntries['a']!).toLocal();
+    final date = localizations.formatCompactDate(entry);
+    final time = localizations.formatTimeOfDay(TimeOfDay.fromDateTime(entry),
+        alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context));
+    expect(find.descendant(of: first, matching: find.byType(Image)),
+        findsOneWidget);
+    expect(
+        find.descendant(
+            of: first, matching: find.text('آخر دخول لك: $date · $time')),
+        findsOneWidget);
+    expect(
+        find.descendant(
+            of: second, matching: find.byIcon(Icons.storefront_outlined)),
+        findsOneWidget);
+    expect(
+        find.descendant(
+            of: second, matching: find.text('ما في دخول سابق مسجّل')),
+        findsOneWidget);
+    expect(find.text('تحديث المحلات'), findsNothing);
+    final storeRequests =
+        fixture.requests.where((request) => request.path == 'stores').length;
+    fixture.lastEntries['b'] = fixture.lastEntries['a']!;
+    await tester.drag(find.byType(ListView), const Offset(0, 350));
+    await tester.runAsync(() async {
+      await tester.pumpAndSettle();
+    });
+    await tester.pumpAndSettle();
+    expect(fixture.requests.where((request) => request.path == 'stores'),
+        hasLength(storeRequests + 1));
+    expect(
+        find.descendant(
+            of: second, matching: find.text('آخر دخول لك: $date · $time')),
+        findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    fixture.dispose();
+    Get.reset();
+    tester.view.resetPhysicalSize();
+    tester.view.resetDevicePixelRatio();
+  });
+
   testWidgets(
       'phone workspace switch disposes controllers and the old navigation stack',
       (tester) async {
@@ -209,8 +275,10 @@ void main() {
     expect(find.byType(BrandingEditor), findsOneWidget);
     await tester.enterText(
         find.widgetWithText(TextFormField, 'اسم المحل'), 'New store A name');
-    await tester.tap(find.ancestor(
-        of: find.text('اللون الأساسي'), matching: find.byType(InkWell)).first);
+    await tester.tap(find
+        .ancestor(
+            of: find.text('اللون الأساسي'), matching: find.byType(InkWell))
+        .first);
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('أزرق'));
     await tester.pumpAndSettle();

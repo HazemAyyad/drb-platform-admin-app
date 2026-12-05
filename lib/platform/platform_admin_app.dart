@@ -285,6 +285,16 @@ class _StoreGateState extends State<_StoreGate> {
     super.dispose();
   }
 
+  String _lastEntryLabel(BuildContext context, DateTime? lastEntry) {
+    if (lastEntry == null) return 'ما في دخول سابق مسجّل';
+    final localizations = MaterialLocalizations.of(context);
+    final date = localizations.formatCompactDate(lastEntry);
+    final time = localizations.formatTimeOfDay(
+        TimeOfDay.fromDateTime(lastEntry),
+        alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context));
+    return 'آخر دخول لك: $date · $time';
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = widget.session;
@@ -305,78 +315,113 @@ class _StoreGateState extends State<_StoreGate> {
         body: Center(
             child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 650),
-                child: ListView(padding: const EdgeInsets.all(24), children: [
-                  Center(
-                      child: StoreBrandLogo(
-                          branding: s.stage == PlatformStage.unavailable
-                              ? s.branding
-                              : null,
-                          width: 191,
-                          height: 137,
-                          fallback: const AppLogo())),
-                  const SizedBox(height: 24),
-                  if (s.stage == PlatformStage.unavailable &&
-                      s.branding?.customized == true)
-                    Text(s.branding!.name,
-                        textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.titleMedium),
-                  if (s.busy ||
-                      s.stage == PlatformStage.restoring ||
-                      s.stage == PlatformStage.changing)
-                    const LinearProgressIndicator(),
-                  if (s.stage == PlatformStage.changing)
-                    const Text('جارٍ فتح المحل…'),
-                  if (s.stage == PlatformStage.stores) ...[
-                    if (s.stores.isEmpty)
-                      const Text('لا توجد محلات مرتبطة بهذا الحساب حاليًا.'),
-                    for (final store in s.stores)
-                      Card(
-                          color: Theme.of(context).scaffoldBackgroundColor,
-                          shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                              side: const BorderSide(
-                                  color: AppColors.whiteColor2)),
-                          child: ListTile(
-                              key: Key('store-${store.id}'),
-                              title: Text(store.name),
-                              subtitle: Text(
-                                  '${store.roleLabel} · ${store.stateLabel}'),
-                              leading: const Icon(Icons.storefront_outlined,
-                                  color: AppColors.primaryColor),
-                              onTap: store.available && !s.busy
-                                  ? () => s.enter(store)
-                                  : null)),
-                    TextButton(
-                        onPressed: s.busy ? null : s.reloadStores,
-                        child: const Text('تحديث المحلات')),
-                    if (s.account?['is_super_admin'] == true) ...[
-                      const Divider(),
-                      const Text('دخول دعم مؤقت'),
-                      TextField(
-                          controller: storeId,
-                          decoration: const InputDecoration(
-                              labelText: 'معرّف المحل UUID')),
-                      TextField(
-                          controller: reason,
-                          decoration:
-                              const InputDecoration(labelText: 'سبب الدخول')),
-                      TextButton(
-                          onPressed: s.busy
-                              ? null
-                              : () => s.startSupport(storeId.text, reason.text),
-                          child: const Text('بدء جلسة قراءة لمدة 15 دقيقة')),
-                    ],
-                  ],
-                  if (s.stage == PlatformStage.unavailable) ...[
-                    const Text('المحل أو الجلسة غير متاحين حاليًا.'),
-                    if (s.selected != null && s.selected!.role != 'support')
-                      TextButton(
-                          onPressed: s.busy ? null : s.renew,
-                          child: const Text('تجديد جلسة المحل')),
-                    TextButton(
-                        onPressed: s.busy ? null : s.chooseAnother,
-                        child: const Text('العودة إلى المحلات')),
-                  ],
-                ]))));
+                child: RefreshIndicator(
+                    onRefresh: s.reloadStores,
+                    notificationPredicate: (notification) =>
+                        s.stage == PlatformStage.stores &&
+                        defaultScrollNotificationPredicate(notification),
+                    child: ListView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: const EdgeInsets.all(24),
+                        children: [
+                          Center(
+                              child: StoreBrandLogo(
+                                  branding: s.stage == PlatformStage.unavailable
+                                      ? s.branding
+                                      : null,
+                                  width: 191,
+                                  height: 137,
+                                  fallback: s.stage == PlatformStage.stores
+                                      ? Image.asset(
+                                          'assets/images/drb_store_picker.png',
+                                          width: 191,
+                                          height: 137,
+                                          fit: BoxFit.contain,
+                                        )
+                                      : const AppLogo())),
+                          const SizedBox(height: 24),
+                          if (s.stage == PlatformStage.unavailable &&
+                              s.branding?.customized == true)
+                            Text(s.branding!.name,
+                                textAlign: TextAlign.center,
+                                style: Theme.of(context).textTheme.titleMedium),
+                          if (s.busy ||
+                              s.stage == PlatformStage.restoring ||
+                              s.stage == PlatformStage.changing)
+                            const LinearProgressIndicator(),
+                          if (s.stage == PlatformStage.changing)
+                            const Text('جارٍ فتح المحل…'),
+                          if (s.stage == PlatformStage.stores) ...[
+                            if (s.stores.isEmpty)
+                              const Text(
+                                  'لا توجد محلات مرتبطة بهذا الحساب حاليًا.'),
+                            for (final store in s.stores)
+                              Card(
+                                  color:
+                                      Theme.of(context).scaffoldBackgroundColor,
+                                  shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                      side: const BorderSide(
+                                          color: AppColors.whiteColor2)),
+                                  child: ListTile(
+                                      key: Key('store-${store.id}'),
+                                      title: Text(store.name),
+                                      subtitle: Column(
+                                          mainAxisSize: MainAxisSize.min,
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                                '${store.roleLabel} · ${store.stateLabel}'),
+                                            Text(_lastEntryLabel(
+                                                context, store.lastEnteredAt)),
+                                          ]),
+                                      leading: StoreBrandLogo(
+                                          branding: store.branding?.logo == null
+                                              ? null
+                                              : store.branding,
+                                          width: 48,
+                                          height: 48,
+                                          fallback: const SizedBox.square(
+                                              dimension: 48,
+                                              child: Icon(
+                                                  Icons.storefront_outlined,
+                                                  color:
+                                                      AppColors.primaryColor))),
+                                      onTap: store.available && !s.busy
+                                          ? () => s.enter(store)
+                                          : null)),
+                            if (s.account?['is_super_admin'] == true) ...[
+                              const Divider(),
+                              const Text('دخول دعم مؤقت'),
+                              TextField(
+                                  controller: storeId,
+                                  decoration: const InputDecoration(
+                                      labelText: 'معرّف المحل UUID')),
+                              TextField(
+                                  controller: reason,
+                                  decoration: const InputDecoration(
+                                      labelText: 'سبب الدخول')),
+                              TextButton(
+                                  onPressed: s.busy
+                                      ? null
+                                      : () => s.startSupport(
+                                          storeId.text, reason.text),
+                                  child: const Text(
+                                      'بدء جلسة قراءة لمدة 15 دقيقة')),
+                            ],
+                          ],
+                          if (s.stage == PlatformStage.unavailable) ...[
+                            const Text('المحل أو الجلسة غير متاحين حاليًا.'),
+                            if (s.selected != null &&
+                                s.selected!.role != 'support')
+                              TextButton(
+                                  onPressed: s.busy ? null : s.renew,
+                                  child: const Text('تجديد جلسة المحل')),
+                            TextButton(
+                                onPressed: s.busy ? null : s.chooseAnother,
+                                child: const Text('العودة إلى المحلات')),
+                          ],
+                        ])))));
   }
 }

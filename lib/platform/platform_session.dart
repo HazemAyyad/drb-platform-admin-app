@@ -22,6 +22,10 @@ class StoreChoice {
   String get id => data['id'].toString();
   String get name =>
       (data['display_name'] ?? data['name'])?.toString() ?? 'محل';
+  late final StoreBranding? branding =
+      StoreBranding.parse(data['branding'], storeId: id);
+  DateTime? get lastEnteredAt =>
+      DateTime.tryParse(data['last_entered_at']?.toString() ?? '')?.toLocal();
   String get role => data['role']?.toString() ?? '';
   String get roleLabel =>
       const {

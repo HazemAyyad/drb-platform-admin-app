@@ -44,6 +44,7 @@ class FixtureAdapter implements HttpClientAdapter {
 class PlatformFixture {
   final requests = <RequestOptions>[];
   final brands = <String, Map<String, dynamic>>{};
+  final lastEntries = <String, String>{};
   int status = 200;
   bool failSwitch = false,
       failLogin = false,
@@ -101,6 +102,8 @@ class PlatformFixture {
           {
             'id': 'a',
             'name': 'Store A',
+            'branding': brands['a'],
+            'last_entered_at': lastEntries['a'],
             'role': 'owner',
             'status': suspended ? 'provisioning' : 'active',
             'available': !suspended
@@ -109,6 +112,8 @@ class PlatformFixture {
             {
               'id': 'b',
               'name': 'Store B',
+              'branding': brands['b'],
+              'last_entered_at': lastEntries['b'],
               'role': 'employee',
               'status': 'active',
               'available': true

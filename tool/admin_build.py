@@ -49,7 +49,7 @@ def verify_artifact(artifact, build_number, public=None):
     if "application-label:'"+APP_LABEL+"'" not in badging:
         raise ValueError('Packaged admin display name mismatch')
     with zipfile.ZipFile(artifact) as archive:
-        for resource in ['drb_crown.xml', 'drb_icon_foreground.xml', 'drb_launcher.xml']:
+        for resource in ['drb_icon_foreground.png', 'drb_launcher.xml', 'ic_launcher.png']:
             if not any(name.startswith('res/') and name.endswith('/'+resource) for name in archive.namelist()):
                 raise ValueError('Packaged master icon missing')
     if public:
@@ -66,9 +66,12 @@ def main():
     parser.add_argument('--firebase-project', default='')
     parser.add_argument('--firebase-environment', default='staging', choices=['staging', 'production'])
     parser.add_argument('--endpoint', default='https://retail-platform.dr-bike.shop/')
+    parser.add_argument('--build-name', default='1.0.0', help='Android version name (major.minor.patch)')
     parser.add_argument('--build-number', type=int, default=85)
     parser.add_argument('--build-preview', action='store_true')
     args = parser.parse_args()
+    if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', args.build_name):
+        parser.error('--build-name must have the form major.minor.patch')
     from urllib.parse import urlsplit
     endpoint = urlsplit(args.endpoint)
     if endpoint.scheme != 'https' or not endpoint.hostname or endpoint.username or endpoint.query or endpoint.fragment:
@@ -97,7 +100,7 @@ def main():
         source = ROOT/name
         if source.is_file():
             shutil.copyfile(source, checkout/name)
-    manifest = dict(application_id=PACKAGE, endpoint=args.endpoint, version_name='1.0.0', version_code=args.build_number,
+    manifest = dict(application_id=PACKAGE, endpoint=args.endpoint, version_name=args.build_name, version_code=args.build_number,
                     source_commit=subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT).decode().strip(),
                     source_dirty=bool(subprocess.check_output(['git', 'status', '--porcelain'], cwd=ROOT)),
                     firebase_enabled=bool(configs), installed_or_device_verified=False)
@@ -118,13 +121,15 @@ def main():
         flutter = [dart, 'C:/src/flutter/bin/cache/flutter_tools.snapshot']
         subprocess.run(flutter+['pub', 'get', '--offline', '--enforce-lockfile'], cwd=checkout, check=True)
         subprocess.run(flutter+['build', 'apk', '--debug', '--target-platform=android-arm64', '--build-number='+str(args.build_number),
-                                '--build-name=1.0.0', '--dart-define=RETAIL_PLATFORM_URL='+args.endpoint], cwd=checkout, check=True)
-        artifact = output/'admin-preview.apk'
+                                '--build-name='+args.build_name, '--dart-define=RETAIL_PLATFORM_URL='+args.endpoint], cwd=checkout, check=True)
+        artifact = output/f'admin_DRB_{args.build_name}+{args.build_number}.apk'
         shutil.copyfile(checkout/'build/app/outputs/flutter-apk/app-debug.apk', artifact)
         manifest.update(artifact=str(artifact), sha256=hashlib.sha256(artifact.read_bytes()).hexdigest(), bytes=artifact.stat().st_size,
                         **verify_artifact(artifact, args.build_number, public if configs else None))
     (output/'manifest.json').write_text(json.dumps(manifest, indent=2), encoding='utf-8')
     print('Prepared isolated output: '+str(output))
+    if args.build_preview:
+        print('APK: '+str(artifact))
 
 
 if __name__ == '__main__':
