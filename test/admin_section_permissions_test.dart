@@ -39,6 +39,31 @@ void main() {
         AdminSectionPermissions.allowsRoute('/future-admin-screen'), isFalse);
   });
 
+  test('all accounting reports require the accounting section', () {
+    const routes = [
+      AppRoutes.ACCOUNTINGREPORTSSCREEN,
+      AppRoutes.SALESACCOUNTINGSCREEN,
+      AppRoutes.SALESPURCHASESEXPENSESREPORTSCREEN,
+      AppRoutes.EXPENSEACCOUNTINGSCREEN,
+      AppRoutes.EXPENSESUMMARYSCREEN,
+      AppRoutes.PARTYACCOUNTSTATEMENTSCREEN,
+      AppRoutes.INCOMEACCOUNTINGSCREEN,
+      AppRoutes.SALESPROFITREPORTSCREEN,
+    ];
+    final guard = AdminSectionRouteGuard();
+
+    AdminSectionPermissions.sync('admin', ['accounting']);
+    for (final route in routes) {
+      expect(guard.redirect(route), isNull, reason: route);
+    }
+
+    AdminSectionPermissions.sync('admin', ['reports', 'sales', 'finance']);
+    for (final route in routes) {
+      expect(guard.redirect(route)?.name, AppRoutes.BOTTOMNAVBARSCREEN,
+          reason: route);
+    }
+  });
+
   test('dynamic conversations and query strings obey the assigned section', () {
     AdminSectionPermissions.sync('admin', ['store_support']);
     expect(AdminSectionPermissions.allowsRoute('/StoreSupport/42?source=store'),
