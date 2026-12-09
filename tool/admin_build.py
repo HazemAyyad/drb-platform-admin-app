@@ -1,6 +1,7 @@
-"""Isolated Android admin preview on F:, with optional verified Firebase client.
+"""Isolated Android admin builds on F:, with optional verified Firebase client.
 
-No signing, release publication, upload or source native configuration writes.
+Release builds use the existing development certificate in the isolated copy.
+No publication, upload or source native configuration writes.
 """
 import argparse
 import hashlib
@@ -16,6 +17,42 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = 'com.retailplatform.admin'
 APP_LABEL = 'DRB'
+
+
+def configure_development_release(checkout):
+    """Keep updates compatible with previews without copying private key files."""
+    if (checkout/'android/key.properties').exists():
+        raise ValueError('Isolated development build must not contain release credentials')
+    gradle = checkout/'android/app/build.gradle.kts'
+    source = gradle.read_text(encoding='utf-8-sig')
+    marker = 'if (keystorePropertiesFile.exists()) signingConfig = signingConfigs.getByName("release")'
+    if source.count(marker) != 1:
+        raise ValueError('Review the release signing configuration before building')
+    gradle.write_text(source.replace(marker, 'signingConfig = signingConfigs.getByName("debug")'), encoding='utf-8')
+
+
+def build_arguments(args):
+    command = ['build', 'apk', '--release' if args.build_release else '--debug',
+               '--target-platform=android-arm64', '--build-number='+str(args.build_number),
+               '--build-name='+args.build_name, '--dart-define=RETAIL_PLATFORM_URL='+args.endpoint]
+    if args.android_skip_build_dependency_validation:
+        command.append('--android-skip-build-dependency-validation')
+    if args.verbose:
+        command.append('-v')
+    return command
+
+
+def verify_signature(artifact):
+    sdk = Path(os.environ.get('ANDROID_SDK_ROOT') or os.environ.get('ANDROID_HOME') or
+               str(Path(os.environ['LOCALAPPDATA'])/'Android/Sdk'))
+    binaries = sorted((sdk/'build-tools').glob('*/apksigner.bat'), reverse=True)
+    if not binaries:
+        raise ValueError('Android apksigner required for signature verification')
+    report = subprocess.check_output([str(binaries[0]), 'verify', '--verbose', '--print-certs', str(artifact)], encoding='utf-8')
+    match = re.search(r'Signer #1 certificate SHA-256 digest: ([a-f0-9]{64})', report)
+    if not match or 'Verified using v2 scheme (APK Signature Scheme v2): true' not in report:
+        raise ValueError('APK v2 signature verification failed')
+    return dict(signing_certificate_sha256=match.group(1), signature_v2_verified=True)
 
 
 def firebase_client(config_path, project):
@@ -68,7 +105,11 @@ def main():
     parser.add_argument('--endpoint', default='https://retail-platform.dr-bike.shop/')
     parser.add_argument('--build-name', default='1.0.0', help='Android version name (major.minor.patch)')
     parser.add_argument('--build-number', type=int, default=85)
-    parser.add_argument('--build-preview', action='store_true')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--build-preview', action='store_true')
+    mode.add_argument('--build-release', action='store_true', help='Release APK signed with the existing development certificate; not a Play publication')
+    parser.add_argument('--android-skip-build-dependency-validation', action='store_true')
+    parser.add_argument('-v', '--verbose', action='store_true')
     args = parser.parse_args()
     if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', args.build_name):
         parser.error('--build-name must have the form major.minor.patch')
@@ -80,7 +121,7 @@ def main():
         raise ValueError('Isolated absolute build output required')
     configs = firebase_client(args.firebase_config, args.firebase_project) if args.firebase_config else None
     files = subprocess.check_output(['git', 'ls-files', '-z', '--cached', '--others', '--exclude-standard'], cwd=ROOT).decode().split('\0')
-    output = args.output_root/'admin-preview'/str(uuid.uuid4())
+    output = args.output_root/('admin-release' if args.build_release else 'admin-preview')/str(uuid.uuid4())
     checkout = output/'source'
     checkout.mkdir(parents=True)
     for name in sorted(set(files)):
@@ -116,19 +157,24 @@ def main():
         pubspec = checkout/'pubspec.yaml'
         pubspec.write_text(pubspec.read_text(encoding='utf-8-sig').replace('  assets:\n', '  assets:\n    - assets/store_build/\n', 1), encoding='utf-8')
         manifest.update(firebase_project_id=args.firebase_project, firebase_environment=args.firebase_environment)
-    if args.build_preview:
+    if args.build_release:
+        configure_development_release(checkout)
+    manifest.update(build_mode='release' if args.build_release else 'debug',
+                    signing_mode='development-certificate', published=False)
+    if args.build_preview or args.build_release:
         dart = 'C:/src/flutter/bin/cache/dart-sdk/bin/dart.exe'
         flutter = [dart, 'C:/src/flutter/bin/cache/flutter_tools.snapshot']
         subprocess.run(flutter+['pub', 'get', '--offline', '--enforce-lockfile'], cwd=checkout, check=True)
-        subprocess.run(flutter+['build', 'apk', '--debug', '--target-platform=android-arm64', '--build-number='+str(args.build_number),
-                                '--build-name='+args.build_name, '--dart-define=RETAIL_PLATFORM_URL='+args.endpoint], cwd=checkout, check=True)
+        subprocess.run(flutter+build_arguments(args), cwd=checkout, check=True)
         artifact = output/f'admin_DRB_{args.build_name}+{args.build_number}.apk'
-        shutil.copyfile(checkout/'build/app/outputs/flutter-apk/app-debug.apk', artifact)
+        apk_name = 'app-release.apk' if args.build_release else 'app-debug.apk'
+        shutil.copyfile(checkout/'build/app/outputs/flutter-apk'/apk_name, artifact)
         manifest.update(artifact=str(artifact), sha256=hashlib.sha256(artifact.read_bytes()).hexdigest(), bytes=artifact.stat().st_size,
-                        **verify_artifact(artifact, args.build_number, public if configs else None))
+                        **verify_artifact(artifact, args.build_number, public if configs else None),
+                        **verify_signature(artifact))
     (output/'manifest.json').write_text(json.dumps(manifest, indent=2), encoding='utf-8')
     print('Prepared isolated output: '+str(output))
-    if args.build_preview:
+    if args.build_preview or args.build_release:
         print('APK: '+str(artifact))
 
 
