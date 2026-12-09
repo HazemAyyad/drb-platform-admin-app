@@ -210,6 +210,30 @@ void main() {
     Get.reset();
   });
 
+  testWidgets('single-shop profile hides the store switch action',
+      (tester) async {
+    Get.testMode = true;
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    final fixture = PlatformFixture()..oneStore = true;
+    fixture.extraPrepare = LegacySessionBridge.prepare;
+    fixture.extraReset =
+        () => LegacySessionBridge.reset(clearDiskCache: () async {});
+    await tester.runAsync(() => fixture.login());
+    expect(fixture.session.ready, isTrue);
+    await tester.pumpWidget(PlatformAdminApp(session: fixture.session));
+    await tester.pumpAndSettle();
+    Get.find<BottomNavBarController>().changePage(3);
+    await tester.pumpAndSettle();
+    expect(find.byType(ProfileScreen), findsOneWidget);
+    expect(find.text('تبديل المحل'), findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    fixture.dispose();
+    PlatformRuntime.environment = null;
+    Get.reset();
+  });
+
   testWidgets('original dashboard opens inside the platform session',
       (tester) async {
     Get.testMode = true;

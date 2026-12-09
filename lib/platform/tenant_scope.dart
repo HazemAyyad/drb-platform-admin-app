@@ -41,6 +41,9 @@ class PlatformRuntime {
   static Future<void> Function()? onBeforeTenantClear;
   static Future<void> Function(String, String, bool)? onLogin;
   static Future<void> Function()? onChooseStore;
+  static bool Function()? canChooseAnotherStore;
+  static bool get canSwitchStore =>
+      valid(lease) && (canChooseAnotherStore?.call() ?? false);
   static bool rememberLogin = false;
   static Uri? _realtimeSocket;
   static TenantLease? _realtimeLease;

@@ -265,6 +265,32 @@ void main() {
     f.suspended = false;
     await f.login();
     expect(f.session.ready, isTrue);
+    expect(PlatformRuntime.canSwitchStore, isFalse);
+    final lease = PlatformRuntime.lease;
+    await f.session.chooseAnother();
+    expect(f.session.ready, isTrue);
+    expect(PlatformRuntime.lease, same(lease));
+  });
+
+  test('switch choice follows memberships and clears after logout', () async {
+    await f.login();
+    await f.enter('b'); // Employee membership, with another linked shop.
+    expect(PlatformRuntime.canSwitchStore, isTrue);
+    await f.session.logout();
+    expect(PlatformRuntime.canSwitchStore, isFalse);
+    f.oneStore = true;
+    await f.login();
+    expect(PlatformRuntime.canSwitchStore, isFalse);
+  });
+
+  test('remembered single-store account restores directly into its shop',
+      () async {
+    f.oneStore = true;
+    await f.login(remember: true);
+    await f.session.restore();
+    expect(f.session.ready, isTrue);
+    expect(f.session.selected?.id, 'a');
+    expect(PlatformRuntime.canSwitchStore, isFalse);
   });
 
   test(

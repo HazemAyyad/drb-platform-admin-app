@@ -64,7 +64,7 @@ class BuildProfileSidebar extends GetView<ProfileController> {
               title: 'هوية المحل',
               icon: Icons.palette_outlined,
               route: () => PlatformRuntime.onEditBranding?.call()),
-        if (PlatformRuntime.installed)
+        if (PlatformRuntime.canSwitchStore)
           BuildSidebarItem(
             title: 'تبديل المحل',
             icon: Icons.storefront_outlined,

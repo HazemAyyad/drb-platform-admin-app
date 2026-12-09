@@ -118,6 +118,10 @@ class PlatformSession extends ChangeNotifier {
     PlatformRuntime.onTenantFailure = _tenantFailed;
     PlatformRuntime.onLogout = logout;
     PlatformRuntime.onChooseStore = chooseAnother;
+    PlatformRuntime.canChooseAnotherStore = () =>
+        ready &&
+        !isSupport &&
+        stores.map((store) => store.id).toSet().length > 1;
     PlatformRuntime.onLogin = (email, password, remember) =>
         login(email, password, remember: remember);
   }
@@ -172,7 +176,7 @@ class PlatformSession extends ChangeNotifier {
         }
         final me = await _central('GET', 'me');
         account = Map<String, dynamic>.from(me['user'] as Map);
-        await _loadStores();
+        await _loadStores(autoSelect: true);
       });
 
   Future<void> login(String email, String password, {bool remember = false}) =>
@@ -239,6 +243,7 @@ class PlatformSession extends ChangeNotifier {
   }
 
   Future<void> chooseAnother() => _action(() async {
+        if (!isSupport && !PlatformRuntime.canSwitchStore) return;
         if (isSupport) await _endSupportRemote();
         await _clearTenant();
         await _loadStores();
