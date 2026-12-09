@@ -17,8 +17,10 @@ workflows:
     scripts:
       - name: Resolve Flutter packages
         script: flutter pub get --enforce-lockfile
-      - name: Install iOS dependencies
-        script: pod install --project-directory=ios
+      - name: Resolve Firebase iOS dependencies
+        script: |
+          cd ios
+          pod update Firebase cloud_firestore firebase_core firebase_messaging
       - name: Apply App Store signing profile
         script: xcode-project use-profiles
       - name: Build DRB for TestFlight
@@ -29,6 +31,7 @@ workflows:
             --export-options-plist="$HOME/export_options.plist"
     artifacts:
       - build/ios/ipa/*.ipa
+      - ios/Podfile.lock
       - /tmp/xcodebuild_logs/*.log
     publishing:
       app_store_connect:
