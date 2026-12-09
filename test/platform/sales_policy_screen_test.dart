@@ -161,8 +161,8 @@ void main() {
               options: Options(method: method)),
           throwsA(isA<DioException>()));
     }
-    await expectLater(
-        client.get('online-store/listings'), throwsA(isA<DioException>()));
+    await expectLater(client.get('online-store/sales-policy/extra'),
+        throwsA(isA<DioException>()));
     expect(fixture.requests, isEmpty);
   });
   for (final language in ['ar', 'en', 'he']) {

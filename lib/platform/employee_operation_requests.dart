@@ -21,6 +21,9 @@ import 'notification_operation_routes.dart';
 /// Pending keys live inside the lease, survive a controller rebuild, and are
 /// discarded on logout. A successful response ends the logical operation.
 class EmployeeOperationRequests {
+  static final _onlineStoreListingWrites = RegExp(
+      r'^(?:POST online-store/listings(?:/[1-9][0-9]{0,17}/(?:transition|media/initialize))?|PATCH online-store/listings/[1-9][0-9]{0,17}|PUT online-store/(?:listings/[1-9][0-9]{0,17}/media|categories/[1-9][0-9]{0,17}/listings))$');
+
   static const routes = <String>{
     'PUT app/settings',
     'GET employee/reminders',
@@ -82,6 +85,7 @@ class EmployeeOperationRequests {
   };
   final Map<String, String> _pending = {};
   static bool allows(String method, String path) =>
+      _onlineStoreListingWrites.hasMatch('$method $path') ||
       SocialOperationRoutes.allows(method, path) ||
       NotificationOperationRoutes.allows(method, path) ||
       SmartHomeOperationRoutes.allows(method, path) ||

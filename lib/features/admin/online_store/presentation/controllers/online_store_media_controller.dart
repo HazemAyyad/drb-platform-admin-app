@@ -12,15 +12,18 @@ class OnlineStoreMediaController extends GetxController {
   final saving = false.obs;
   final error = RxnString();
   int listingId = 0;
+  int? _loadedListingId;
 
   Future<void> load(int id) async {
     listingId = id;
+    _loadedListingId = null;
     loading.value = true;
     try {
       final json = await repository.get('online-store/listings/$id/media');
       final payload = onlineStoreMap(json['data']);
       items.assignAll(onlineStoreRows(payload['items'])
           .map((row) => OnlineStoreMedia.fromJson(row)));
+      _loadedListingId = id;
     } catch (e) {
       error.value = e.toString();
     } finally {
@@ -151,15 +154,22 @@ class OnlineStoreMediaController extends GetxController {
         .map((entry) => entry.value.copyWith(sortOrder: entry.key)));
   }
 
-  Future<void> save() async {
+  Future<bool> save() async {
+    if (_loadedListingId != listingId || loading.value) {
+      error.value = 'تعذر تحميل وسائط المنتج. حدّث الصفحة ثم أعد المحاولة.';
+      return false;
+    }
     saving.value = true;
+    error.value = null;
     try {
       await repository.put('online-store/listings/$listingId/media', data: {
         'items': items.map((item) => item.toRequestJson()).toList(),
       });
       await load(listingId);
+      return true;
     } catch (e) {
       error.value = e.toString();
+      return false;
     } finally {
       saving.value = false;
     }

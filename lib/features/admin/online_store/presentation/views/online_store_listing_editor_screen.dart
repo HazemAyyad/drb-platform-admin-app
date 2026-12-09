@@ -46,6 +46,7 @@ class _OnlineStoreListingEditorScreenState
   List<OnlineStoreEntity> categories = const [];
   Set<int> selectedCategoryIds = <int>{};
   bool loadingCategories = false;
+  bool categoryChanged = false;
   bool submitting = false;
 
   static const purple = Color(0xFF6D28D9);
@@ -139,6 +140,7 @@ class _OnlineStoreListingEditorScreenState
                 category.values['is_active'] == 1)
             .toList(growable: false);
         selectedCategoryIds = snapshot.selectedIds;
+        categoryChanged = false;
       });
     } finally {
       if (mounted) setState(() => loadingCategories = false);
@@ -306,8 +308,10 @@ class _OnlineStoreListingEditorScreenState
                                 value: category.id,
                                 child: Text(category.label)))
                             .toList(),
-                        onChanged: (id) => setState(
-                            () => selectedCategoryIds = id == null ? {} : {id}),
+                        onChanged: (id) => setState(() {
+                          selectedCategoryIds = id == null ? {} : {id};
+                          categoryChanged = true;
+                        }),
                       ),
                     const SizedBox(height: 12),
                     Wrap(spacing: 8, runSpacing: 8, children: [
@@ -996,9 +1000,19 @@ class _OnlineStoreListingEditorScreenState
         if (listing.updatedAt != null) 'updated_at': listing.updatedAt,
       });
       if (updated == null || !mounted) return;
-      await mediaController.save();
-      if (OnlineStorePermissions.canManageCategories) {
+      setState(() => listing = updated!);
+      final mediaSaved = await mediaController.save();
+      if (!mounted) return;
+      if (!mediaSaved) {
+        OnlineStoreFeedback.error(
+          Exception(mediaController.error.value ?? 'تعذر حفظ وسائط المنتج.'),
+          context: context,
+        );
+        return;
+      }
+      if (OnlineStorePermissions.canManageCategories && categoryChanged) {
         await controller.saveListingCategories(updated.id, selectedCategoryIds);
+        categoryChanged = false;
       }
       updated = await controller.repository.listing(updated.id);
       if (!mounted) return;
@@ -1023,6 +1037,8 @@ class _OnlineStoreListingEditorScreenState
               ? 'تم نشر المنتج، وسيظهر الآن في المتجر.'
               : 'تم حفظ تخصيصات المتجر.',
           context: context);
+    } catch (e) {
+      if (mounted) OnlineStoreFeedback.error(e, context: context);
     } finally {
       if (mounted) setState(() => submitting = false);
     }
