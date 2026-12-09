@@ -3,17 +3,17 @@
 <plist version="1.0">
 <dict>
 	<key>API_KEY</key>
-	<string>AIzaSyBHTfwFtF-zzpa2Rs-Xs1likTgrMCfdGyU</string>
+	<string>AIzaSyAIr6ktDTLxIqc6YAvYooHjmct92Qy3Bas</string>
 	<key>GCM_SENDER_ID</key>
-	<string>960923193223</string>
+	<string>421141044410</string>
 	<key>PLIST_VERSION</key>
 	<string>1</string>
 	<key>BUNDLE_ID</key>
-	<string>com.application.doctorbike</string>
+	<string>com.retailplatform.admin</string>
 	<key>PROJECT_ID</key>
-	<string>drbike-7fa3a</string>
+	<string>doctor-bike-platform</string>
 	<key>STORAGE_BUCKET</key>
-	<string>drbike-7fa3a.firebasestorage.app</string>
+	<string>doctor-bike-platform.firebasestorage.app</string>
 	<key>IS_ADS_ENABLED</key>
 	<false></false>
 	<key>IS_ANALYTICS_ENABLED</key>
@@ -25,6 +25,6 @@
 	<key>IS_SIGNIN_ENABLED</key>
 	<true></true>
 	<key>GOOGLE_APP_ID</key>
-	<string>1:960923193223:ios:d469b0ccc2def00424cd22</string>
+	<string>1:421141044410:ios:e0a5a255c27fa5a0747683</string>
 </dict>
 </plist>
