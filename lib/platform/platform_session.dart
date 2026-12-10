@@ -277,6 +277,24 @@ class PlatformSession extends ChangeNotifier {
     }
   }
 
+  Future<void> requestAccountRecovery(String email) async {
+    await _central('POST', 'auth/recovery/request', data: {'email': email});
+  }
+
+  Future<void> resetAccountPassword({
+    required String email,
+    required String code,
+    required String password,
+    required String confirmation,
+  }) async {
+    await _central('POST', 'auth/recovery/reset', data: {
+      'email': email,
+      'code': code,
+      'password': password,
+      'password_confirmation': confirmation,
+    });
+  }
+
   Future<void> enter(StoreChoice store) => _action(() => _enter(store));
   Future<void> _enter(StoreChoice store) async {
     if (!store.available) {

@@ -22,6 +22,7 @@ import '../features/bottom_nav_bar/views/bottom_nav_bar_screen.dart';
 import '../routes/app_pages.dart';
 import '../routes/app_routes.dart';
 import 'platform_session.dart';
+import 'platform_account_recovery_screen.dart';
 import 'organization_stores_screen.dart';
 import 'tenant_scope.dart';
 import '../branding/store_branding.dart';
@@ -104,6 +105,14 @@ class PlatformAdminApp extends StatelessWidget {
                           ? (loginBuilder?.call(context) ??
                               Builder(
                                 builder: (context) => LoginScreen(
+                                  onRecoverAccount: () =>
+                                      Navigator.of(context).push(
+                                    MaterialPageRoute<void>(
+                                      builder: (_) =>
+                                          PlatformAccountRecoveryScreen(
+                                              session: session),
+                                    ),
+                                  ),
                                   onAcceptStoreInvitation: session.busy
                                       ? null
                                       : () => chooseInvitationAccount(

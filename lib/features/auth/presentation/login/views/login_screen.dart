@@ -13,9 +13,11 @@ import '../widgets/login_text_field.dart';
 import '../widgets/remember_me.dart';
 
 class LoginScreen extends GetView<LoginController> {
-  const LoginScreen({super.key, this.onAcceptStoreInvitation});
+  const LoginScreen(
+      {super.key, this.onAcceptStoreInvitation, this.onRecoverAccount});
 
   final VoidCallback? onAcceptStoreInvitation;
+  final VoidCallback? onRecoverAccount;
 
   @override
   Widget build(BuildContext context) {
@@ -45,7 +47,8 @@ class LoginScreen extends GetView<LoginController> {
           SizedBox(height: desktop ? 24 : 50.h),
           LogInTextField(controller: controller),
           SizedBox(height: desktop ? 12 : 15.h),
-          RememberMe(controller: controller),
+          RememberMe(
+              controller: controller, onRecoverAccount: onRecoverAccount),
           SizedBox(height: desktop ? 12 : 15.h),
           AppButton(
             isLoading: controller.isLoading,

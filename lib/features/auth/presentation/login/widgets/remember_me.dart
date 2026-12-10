@@ -9,9 +9,11 @@ import '../../../../../routes/app_routes.dart';
 import '../controllers/login_controller.dart';
 
 class RememberMe extends StatelessWidget {
-  const RememberMe({Key? key, required this.controller}) : super(key: key);
+  const RememberMe(
+      {super.key, required this.controller, this.onRecoverAccount});
 
   final LoginController controller;
+  final VoidCallback? onRecoverAccount;
 
   @override
   Widget build(BuildContext context) {
@@ -29,7 +31,7 @@ class RememberMe extends StatelessWidget {
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(4.r),
                 ),
-                value: value as bool,
+                  value: value,
                 onChanged: (val) => controller.isRemember.value = val ?? false,
               );
             },
@@ -52,9 +54,10 @@ class RememberMe extends StatelessWidget {
           splashFactory: NoSplash.splashFactory,
           padding: EdgeInsets.zero,
         ),
-        onPressed: () {
-          Get.toNamed(AppRoutes.SIGNUPVERIFYSCREEN);
-        },
+        onPressed: onRecoverAccount ??
+            () {
+              Get.toNamed(AppRoutes.SIGNUPVERIFYSCREEN);
+            },
         child: Text(
           'forgotPassword'.tr,
           style: Theme.of(context).textTheme.bodyMedium!.copyWith(
