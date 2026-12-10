@@ -22,6 +22,7 @@ import '../features/bottom_nav_bar/views/bottom_nav_bar_screen.dart';
 import '../routes/app_pages.dart';
 import '../routes/app_routes.dart';
 import 'platform_session.dart';
+import 'organization_stores_screen.dart';
 import 'tenant_scope.dart';
 import '../branding/store_branding.dart';
 import '../branding/branding_editor.dart';
@@ -100,7 +101,15 @@ class PlatformAdminApp extends StatelessWidget {
                       ? (workspaceBuilder?.call(context) ??
                           const BottomNavBarScreen())
                       : session.stage == PlatformStage.signedOut
-                          ? (loginBuilder?.call(context) ?? const LoginScreen())
+                          ? (loginBuilder?.call(context) ??
+                              Builder(
+                                builder: (context) => LoginScreen(
+                                  onAcceptStoreInvitation: session.busy
+                                      ? null
+                                      : () => chooseInvitationAccount(
+                                          context, session),
+                                ),
+                              ))
                           : session.stage == PlatformStage.restoring ||
                                   session.openingOnlyStore ||
                                   session.restoringAccess
@@ -374,9 +383,40 @@ class _StoreGateState extends State<_StoreGate> {
                           if (s.stage == PlatformStage.changing)
                             const Text('جارٍ فتح المحل…'),
                           if (s.stage == PlatformStage.stores) ...[
+                            for (final organization in s.ownedOrganizations)
+                              Card(
+                                child: ListTile(
+                                  leading: const Icon(Icons.business_outlined),
+                                  title: Text('محلات ${organization['name']}'),
+                                  trailing: const Icon(Icons.chevron_right),
+                                  onTap: s.busy
+                                      ? null
+                                      : () async {
+                                          await Navigator.of(context).push(
+                                            MaterialPageRoute<void>(
+                                              builder: (_) =>
+                                                  OrganizationStoresScreen(
+                                                session: s,
+                                                organization: organization,
+                                              ),
+                                            ),
+                                          );
+                                          if (context.mounted) {
+                                            await s.reloadStores();
+                                          }
+                                        },
+                                ),
+                              ),
                             if (s.stores.isEmpty)
                               const Text(
                                   'لا توجد محلات مرتبطة بهذا الحساب حاليًا.'),
+                            TextButton(
+                              onPressed: s.busy
+                                  ? null
+                                  : () => showStoreInvitation(context, s,
+                                      existingAccount: true),
+                              child: const Text('قبول دعوة محل'),
+                            ),
                             for (final store in s.stores)
                               Card(
                                   color:

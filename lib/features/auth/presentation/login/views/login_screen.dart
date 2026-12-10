@@ -13,7 +13,9 @@ import '../widgets/login_text_field.dart';
 import '../widgets/remember_me.dart';
 
 class LoginScreen extends GetView<LoginController> {
-  const LoginScreen({Key? key}) : super(key: key);
+  const LoginScreen({super.key, this.onAcceptStoreInvitation});
+
+  final VoidCallback? onAcceptStoreInvitation;
 
   @override
   Widget build(BuildContext context) {
@@ -64,6 +66,11 @@ class LoginScreen extends GetView<LoginController> {
                 ? const EdgeInsets.symmetric(vertical: 13, horizontal: 12)
                 : null,
           ),
+          if (onAcceptStoreInvitation != null)
+            TextButton(
+              onPressed: onAcceptStoreInvitation,
+              child: const Text('قبول دعوة محل'),
+            ),
           Obx(
             () {
               if (!controller.canShowBiometricLogin.value) {

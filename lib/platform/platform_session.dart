@@ -121,7 +121,8 @@ class PlatformSession extends ChangeNotifier {
     PlatformRuntime.canChooseAnotherStore = () =>
         ready &&
         !isSupport &&
-        stores.map((store) => store.id).toSet().length > 1;
+        (ownedOrganizations.isNotEmpty ||
+            stores.map((store) => store.id).toSet().length > 1);
     PlatformRuntime.onLogin = (email, password, remember) =>
         login(email, password, remember: remember);
   }
@@ -140,6 +141,7 @@ class PlatformSession extends ChangeNotifier {
   String? _centralToken;
   Map<String, dynamic>? account, localUser, settings;
   List<StoreChoice> stores = [];
+  List<Map<String, dynamic>> ownedOrganizations = [];
   StoreChoice? selected;
   Timer? _expiry;
   Future<bool>? _renewal;
@@ -227,10 +229,51 @@ class PlatformSession extends ChangeNotifier {
     stores = (data['stores'] as List)
         .map((s) => StoreChoice(Map<String, dynamic>.from(s as Map)))
         .toList();
+    ownedOrganizations = (data['owned_organizations'] as List? ?? [])
+        .map((organization) => Map<String, dynamic>.from(organization as Map))
+        .toList();
     stage = PlatformStage.stores;
     branding = null; // The central picker has no selected store identity.
-    if (autoSelect && stores.length == 1 && stores.single.available) {
+    if (autoSelect &&
+        ownedOrganizations.isEmpty &&
+        stores.length == 1 &&
+        stores.single.available) {
       await _enter(stores.single);
+    }
+  }
+
+  Future<Map<String, dynamic>> organizationRequest(String method, String path,
+          {Object? data}) =>
+      _central(method, path, data: data);
+
+  Future<void> acceptStoreInvitation(String id, String secret,
+      {required bool existingAccount,
+      String? email,
+      String? name,
+      String? password}) async {
+    String? temporaryToken;
+    if (existingAccount && account == null) {
+      final login = await _central('POST', 'auth/login',
+          data: {'email': email, 'password': password});
+      temporaryToken = login['platform_token'] as String;
+    }
+    try {
+      await _central('POST', 'invitations/$id/accept',
+          token: temporaryToken,
+          data: {
+            'invitation_token': secret,
+            if (!existingAccount) 'name': name,
+            if (!existingAccount) 'password': password,
+            if (!existingAccount) 'password_confirmation': password,
+          });
+    } finally {
+      if (temporaryToken != null) {
+        try {
+          await _central('POST', 'auth/logout', token: temporaryToken);
+        } on DioException {
+          // The server expires temporary sessions even if logout loses connectivity.
+        }
+      }
     }
   }
 
@@ -512,6 +555,7 @@ class PlatformSession extends ChangeNotifier {
     account = null;
     PlatformRuntime.rememberLogin = false;
     stores = [];
+    ownedOrganizations = [];
     selected = null;
     stage = PlatformStage.signedOut;
     message = '';
