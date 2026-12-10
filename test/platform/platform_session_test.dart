@@ -45,6 +45,7 @@ class PlatformFixture {
   final requests = <RequestOptions>[];
   final brands = <String, Map<String, dynamic>>{};
   final lastEntries = <String, String>{};
+  final organizationStoreDetails = <String, Map<String, dynamic>>{};
   int status = 200;
   bool failSwitch = false,
       failLogin = false,
@@ -106,11 +107,19 @@ class PlatformFixture {
       };
     if (path == '/api/platform/stores')
       return {
+        'owned_organizations': [
+          if (organizationStoreDetails.isNotEmpty) ...[
+            {'id': 'parent', 'name': 'Doctor Bike'},
+            {'id': 'former', 'name': 'التميّز القديمة'},
+          ],
+        ],
         'store_invitation_expires_at':
             storeInvitationExpires?.toIso8601String(),
         'stores': [
           {
             'id': 'a',
+            if (organizationStoreDetails.isNotEmpty)
+              'organization_id': 'parent',
             'name': 'Store A',
             'branding': brands['a'],
             'last_entered_at': lastEntries['a'],
@@ -121,6 +130,8 @@ class PlatformFixture {
           if (!oneStore)
             {
               'id': 'b',
+              if (organizationStoreDetails.isNotEmpty)
+                'organization_id': 'parent',
               'name': 'Store B',
               'branding': brands['b'],
               'last_entered_at': lastEntries['b'],
@@ -130,6 +141,11 @@ class PlatformFixture {
             }
         ]
       };
+    if (r.method == 'GET' &&
+        path.startsWith('/api/platform/organizations/') &&
+        path.endsWith('/stores')) {
+      return organizationStoreDetails[path.split('/')[4]]!;
+    }
     if (path.endsWith('/switch')) {
       if (failSwitch) {
         status = 403;

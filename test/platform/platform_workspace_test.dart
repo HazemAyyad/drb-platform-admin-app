@@ -18,12 +18,16 @@ import 'package:doctorbike/features/common_feature/presentation/user_profile/vie
 import 'package:doctorbike/features/common_feature/presentation/user_profile/controllers/profile_controller.dart';
 import 'package:doctorbike/platform/legacy_session_bridge.dart';
 import 'package:doctorbike/platform/platform_admin_app.dart';
+import 'package:doctorbike/platform/organization_registration_screen.dart';
+import 'package:doctorbike/platform/platform_environment.dart';
+import 'package:doctorbike/platform/platform_session.dart';
 import 'package:doctorbike/platform/tenant_scope.dart';
-import 'platform_session_test.dart' show PlatformFixture;
+import 'platform_session_test.dart' show MemorySessionStore, PlatformFixture;
 import '../branding/store_branding_test.dart' show brandingFixture;
 import 'package:doctorbike/branding/branding_editor.dart';
 import 'package:doctorbike/branding/store_branding.dart';
 import 'package:doctorbike/branding/invoice_branding.dart';
+import 'package:pin_code_fields/pin_code_fields.dart';
 
 class CachedController extends GetxController {
   bool closed = false;
@@ -31,6 +35,28 @@ class CachedController extends GetxController {
   void onClose() {
     closed = true;
     super.onClose();
+  }
+}
+
+class RegistrationFixtureSession extends PlatformSession {
+  RegistrationFixtureSession()
+      : super(
+          environment: PlatformEnvironment('https://platform.example/'),
+          storage: MemorySessionStore(),
+          resetLocalState: () async {},
+        );
+
+  String? resentRegistration;
+
+  @override
+  Future<String> startOrganizationRegistration(
+          Map<String, String> details) async =>
+      'registration-test';
+
+  @override
+  Future<int> resendOrganizationRegistration(String id) async {
+    resentRegistration = id;
+    return 60;
   }
 }
 
@@ -370,6 +396,91 @@ void main() {
     Get.reset();
   });
 
+  testWidgets('organization owner can add and open stores from the picker',
+      (tester) async {
+    Get.testMode = true;
+    final fixture = PlatformFixture();
+    fixture.organizationStoreDetails.addAll({
+      'parent': {
+        'can_create': true,
+        'organization': {
+          'id': 'parent',
+          'name': 'Doctor Bike',
+          'plan': {'price_minor': 0, 'is_active': true},
+        },
+        'stores': [
+          {'id': 'a', 'name': 'Store A', 'can_manage': true},
+          {'id': 'b', 'name': 'Store B', 'can_manage': true},
+          {
+            'id': 'new-shop',
+            'name': 'New Store',
+            'provision_status': 'running'
+          },
+        ],
+      },
+      'former': {'can_create': false, 'stores': []},
+    });
+    await tester.runAsync(fixture.login);
+    await tester.pumpWidget(sessionHost(fixture));
+    await tester.runAsync(() async {
+      await tester.pumpAndSettle();
+    });
+    await tester.pumpAndSettle();
+    expect(find.text('أهلًا بمؤسسة Doctor Bike'), findsOneWidget);
+    expect(find.text('أهلًا بمؤسسة التميّز القديمة'), findsNothing);
+    expect(find.byKey(const Key('store-a')), findsOneWidget);
+    expect(find.byKey(const Key('store-b')), findsOneWidget);
+    expect(find.text('الخطة المجانية'), findsOneWidget);
+    expect(find.text('قيد التجهيز'), findsOneWidget);
+    await tester.tap(find.byTooltip('إضافة محل'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(TextFormField, 'اسم المحل'), findsOneWidget);
+    expect(
+        find.widgetWithText(TextFormField, 'رقم جوال المحل'), findsOneWidget);
+    expect(find.widgetWithText(TextFormField, 'بريد المحل الإلكتروني'),
+        findsOneWidget);
+    await tester.tap(find.text('إلغاء'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('store-a')));
+    await tester.pumpAndSettle();
+    expect(find.text('Owner a'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    fixture.dispose();
+    PlatformRuntime.environment = null;
+    Get.reset();
+  });
+
+  testWidgets('organization code can be resent after the countdown',
+      (tester) async {
+    final session = RegistrationFixtureSession();
+    await tester.pumpWidget(
+        MaterialApp(home: OrganizationRegistrationScreen(session: session)));
+    final fields = find.byType(TextFormField);
+    await tester.enterText(fields.at(0), 'Doctor Bike');
+    await tester.enterText(fields.at(1), 'Owner');
+    await tester.enterText(fields.at(2), 'owner@example.test');
+    await tester.enterText(fields.at(3), 'long-test-password');
+    await tester.enterText(fields.at(4), 'long-test-password');
+    await tester.tap(find.text('إرسال رمز التأكيد'));
+    await tester.pump();
+    expect(
+        tester.widget<PinCodeTextField>(find.byType(PinCodeTextField)).length,
+        6);
+    final resend = find.widgetWithText(TextButton, 'إعادة إرسال الرمز');
+    expect(tester.widget<TextButton>(resend).onPressed, isNull);
+    await tester.pump(const Duration(seconds: 59));
+    expect(find.text('00:01'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(resend);
+    await tester.pump();
+    expect(session.resentRegistration, 'registration-test');
+    expect(find.text('01:00'), findsOneWidget);
+    expect(tester.widget<TextButton>(resend).onPressed, isNull);
+    await tester.pumpWidget(const SizedBox());
+    session.dispose();
+    PlatformRuntime.environment = null;
+  });
+
   testWidgets('store invitation button only appears for a pending invitation',
       (tester) async {
     Get.testMode = true;
@@ -397,7 +508,7 @@ void main() {
     Get.reset();
   });
 
-  testWidgets('single-store employee sees the gold logo during entry',
+  testWidgets('single-store employee sees the full gold logo during entry',
       (tester) async {
     Get.testMode = true;
     final fixture = PlatformFixture()
@@ -421,8 +532,9 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
     expect(find.byType(SplashScreen), findsOneWidget);
-    expect(find.image(const AssetImage('assets/images/drb_store_picker.png')),
-        findsOneWidget);
+    final logo = find.image(const AssetImage('assets/images/drb_splash.png'));
+    expect(logo, findsOneWidget);
+    expect(tester.getSize(logo).width, greaterThan(300));
     expect(find.text('اختيار المحل'), findsNothing);
     expect(find.text('جارٍ فتح المحل…'), findsNothing);
     fixture.hold!.complete();

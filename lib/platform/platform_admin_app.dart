@@ -10,7 +10,6 @@ import '../core/theme/themes.dart';
 import '../core/helpers/helpers.dart';
 import '../core/services/final_classes.dart';
 import '../core/services/theme_service.dart';
-import '../core/utils/app_colors.dart';
 import '../core/utils/desktop_layout.dart';
 import '../core/utils/screen_util_new.dart';
 import '../features/App_entr/splash/view/splash_screen.dart';
@@ -132,7 +131,13 @@ class PlatformAdminApp extends StatelessWidget {
                           : session.stage == PlatformStage.restoring ||
                                   session.openingOnlyStore ||
                                   session.restoringAccess
-                              ? const SplashScreen(logo: _PlatformGoldLogo())
+                              ? const SplashScreen(
+                                  backgroundColor: Colors.white,
+                                  logo: Padding(
+                                    padding: EdgeInsets.all(12),
+                                    child: _PlatformSplashLogo(),
+                                  ),
+                                )
                               : _StoreGate(session: session),
                   getPages: AppPages.pages
                       .where((page) => !const [
@@ -348,6 +353,20 @@ class _StoreGuard extends GetMiddleware {
 }
 
 /// This is the only new flow: store selection and platform access states.
+class _PlatformSplashLogo extends StatelessWidget {
+  const _PlatformSplashLogo();
+
+  @override
+  Widget build(BuildContext context) => Image.asset(
+        'assets/images/drb_splash.png',
+        width: 520,
+        height: 520,
+        fit: BoxFit.contain,
+        filterQuality: FilterQuality.high,
+        semanticLabel: 'Doctor Bike — Boost | Repair | Sell',
+      );
+}
+
 class _PlatformGoldLogo extends StatelessWidget {
   const _PlatformGoldLogo();
 
@@ -369,11 +388,74 @@ class _StoreGate extends StatefulWidget {
 
 class _StoreGateState extends State<_StoreGate> {
   final storeId = TextEditingController(), reason = TextEditingController();
+  Future<Map<String, Map<String, dynamic>>>? _organizationDetails;
+  Timer? _organizationPoll;
+  bool _loadingOrganizations = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _organizationDetails = _loadOrganizationDetails();
+  }
+
   @override
   void dispose() {
+    _organizationPoll?.cancel();
     storeId.dispose();
     reason.dispose();
     super.dispose();
+  }
+
+  Future<Map<String, Map<String, dynamic>>> _loadOrganizationDetails() async {
+    _loadingOrganizations = true;
+    final session = widget.session;
+    final details = <String, Map<String, dynamic>>{};
+    try {
+      await Future.wait(session.ownedOrganizations.map((organization) async {
+        final id = organization['id'].toString();
+        try {
+          details[id] = await session.organizationRequest(
+              'GET', 'organizations/$id/stores');
+        } catch (_) {
+          // A summary failure leaves the normal store picker available.
+        }
+      }));
+      if (!mounted) return details;
+      _organizationPoll?.cancel();
+      final preparing = details.values
+          .expand((organization) => organization['stores'] as List? ?? [])
+          .any((store) =>
+              store['provision_status'] == 'queued' ||
+              store['provision_status'] == 'running');
+      final readyStoreMissing = details.values
+          .expand((organization) => organization['stores'] as List? ?? [])
+          .any((store) =>
+              store['can_manage'] == true &&
+              !session.stores.any((item) => item.id == store['id']));
+      if (preparing || readyStoreMissing) {
+        _organizationPoll = Timer(const Duration(seconds: 6), _refresh);
+      }
+      return details;
+    } finally {
+      _loadingOrganizations = false;
+    }
+  }
+
+  Future<void> _refresh() async {
+    if (_loadingOrganizations || widget.session.busy) return;
+    await widget.session.reloadStores();
+    if (mounted)
+      setState(() => _organizationDetails = _loadOrganizationDetails());
+  }
+
+  Future<void> _openOrganization(Map<String, dynamic> organization) async {
+    await Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => OrganizationStoresScreen(
+        session: widget.session,
+        organization: organization,
+      ),
+    ));
+    if (mounted) await _refresh();
   }
 
   String _lastEntryLabel(BuildContext context, DateTime? lastEntry) {
@@ -386,9 +468,174 @@ class _StoreGateState extends State<_StoreGate> {
     return 'آخر دخول لك: $date · $time';
   }
 
+  Widget _storeCard(StoreChoice store) {
+    final session = widget.session;
+    return PlatformStoreCard(
+      storeId: store.id,
+      name: store.name,
+      branding: store.branding,
+      subtitle: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const SizedBox(height: 4),
+          Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(store.roleLabel),
+                PlatformStoreStatusBadge(
+                    status: store.status, available: store.available)
+              ]),
+          Text(_lastEntryLabel(context, store.lastEnteredAt)),
+        ],
+      ),
+      onTap:
+          store.available && !session.busy ? () => session.enter(store) : null,
+    );
+  }
+
+  Widget _shopList(Map<String, Map<String, dynamic>> details,
+      List<Map<String, dynamic>> visibleOrganizations) {
+    final s = widget.session;
+    final listedIds = <Object?, Object?>{
+      for (final org in details.entries)
+        for (final store in org.value['stores'] as List? ?? [])
+          store['id']: org.key,
+    };
+    Object? organizationFor(StoreChoice store) =>
+        store.organizationId ?? listedIds[store.id];
+    final ownedIds = s.ownedOrganizations.map((org) => org['id']).toSet();
+    final otherStores = s.stores
+        .where((store) => !ownedIds.contains(organizationFor(store)))
+        .toList();
+    final managedNames = otherStores
+        .where((store) => store.role == 'manager')
+        .map((store) => store.organizationName)
+        .nonNulls
+        .toSet();
+    final themed = Theme.of(context);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final org in visibleOrganizations) ...[
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12, top: 8),
+            child: Text(
+              'أهلًا بمؤسسة ${org['name']}',
+              style: themed.textTheme.headlineSmall?.copyWith(
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+          if (visibleOrganizations.length > 1 &&
+              details[org['id']]?['organization'] is Map)
+            Text(organizationPlanLabel(
+                (details[org['id']]!['organization'] as Map)['plan'] as Map?)),
+          for (final store
+              in s.stores.where((store) => organizationFor(store) == org['id']))
+            _storeCard(store),
+          for (final store in details[org['id']]?['stores'] as List? ?? [])
+            if (!s.stores.any((item) => item.id == store['id']))
+              PlatformStoreCard(
+                storeId: store['id'].toString(),
+                name: store['name'].toString(),
+                branding: StoreBranding.parse(store['branding'],
+                    storeId: store['id'].toString()),
+                subtitle: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: PlatformStoreStatusBadge(
+                        provisionStatus: store['provision_status'],
+                        status: store['status'],
+                        available: false)),
+                onTap: () => _openOrganization(org),
+              ),
+          const SizedBox(height: 8),
+        ],
+        if (s.stores.isEmpty &&
+            details.values.every(
+                (organization) => (organization['stores'] as List).isEmpty))
+          const Text('لا توجد محلات مرتبطة بهذا الحساب حاليًا.'),
+        if (s.ownedOrganizations.isEmpty && managedNames.length == 1)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12, top: 8),
+            child: Text('أهلًا بمؤسسة ${managedNames.single}',
+                style: themed.textTheme.headlineSmall
+                    ?.copyWith(fontWeight: FontWeight.bold)),
+          ),
+        for (final store in otherStores) _storeCard(store),
+      ],
+    );
+  }
+
+  Future<Map<String, dynamic>?> _selectOrganization(
+      List<Map<String, dynamic>> choices) async {
+    if (choices.length < 2) return choices.firstOrNull;
+    return showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (context) =>
+          SimpleDialog(title: const Text('اختيار المؤسسة'), children: [
+        for (final organization in choices)
+          SimpleDialogOption(
+              onPressed: () => Navigator.pop(context, organization),
+              child: Text(organization['name'].toString())),
+      ]),
+    );
+  }
+
+  Future<void> _addStore(List<Map<String, dynamic>> choices) async {
+    final org = await _selectOrganization(choices);
+    if (org == null || !mounted) return;
+    final created = await showCreateOrganizationStore(
+        context, widget.session, org['id'].toString());
+    if (created && mounted) await _refresh();
+  }
+
+  Future<void> _organizationAction(
+      String action,
+      List<Map<String, dynamic>> choices,
+      Map<String, Map<String, dynamic>> details) async {
+    final org = await _selectOrganization(choices);
+    if (org == null || !mounted) return;
+    if (action == 'stores') {
+      await _openOrganization(org);
+      return;
+    }
+    final data = details[org['id']]?['organization'] as Map? ?? org;
+    final saved = await showOrganizationSettings(context, widget.session, data);
+    if (saved && mounted) await _refresh();
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (widget.session.stage != PlatformStage.stores)
+      return _buildGate(const {});
+    return FutureBuilder<Map<String, Map<String, dynamic>>>(
+      future: _organizationDetails ??= _loadOrganizationDetails(),
+      builder: (context, snapshot) => _buildGate(snapshot.data ?? const {}),
+    );
+  }
+
+  Widget _buildGate(Map<String, Map<String, dynamic>> details) {
     final s = widget.session;
+    final visibleOrganizations = s.stage == PlatformStage.stores
+        ? s.ownedOrganizations.where((org) {
+            final row = details[org['id']];
+            return row == null ||
+                row['can_create'] == true ||
+                (row['stores'] as List? ?? []).isNotEmpty ||
+                s.stores.any((store) => store.organizationId == org['id']);
+          }).toList()
+        : <Map<String, dynamic>>[];
+    final primaryOrg =
+        visibleOrganizations.length == 1 ? visibleOrganizations.single : null;
+    final plan =
+        (details[primaryOrg?['id']]?['organization'] as Map?)?['plan'] as Map?;
+    final creatable = visibleOrganizations
+        .where((org) => details[org['id']]?['can_create'] == true)
+        .toList();
     return Scaffold(
         floatingActionButton: s.stage == PlatformStage.stores &&
                 (s.hasStoreInvitation || s.hasInvitationLink)
@@ -402,12 +649,34 @@ class _StoreGateState extends State<_StoreGate> {
               )
             : null,
         appBar: AppBar(
-            title: Text('اختيار المحل',
-                style: Theme.of(context)
-                    .textTheme
-                    .bodyMedium!
-                    .copyWith(fontSize: 22, fontWeight: FontWeight.w700)),
+            title: primaryOrg != null
+                ? OrganizationToolbarTitle(
+                    name: primaryOrg['name'].toString(), plan: plan)
+                : Text('اختيار المحل',
+                    style: Theme.of(context)
+                        .textTheme
+                        .bodyMedium!
+                        .copyWith(fontSize: 22, fontWeight: FontWeight.w700)),
             actions: [
+              if (creatable.isNotEmpty)
+                IconButton(
+                    tooltip: 'إضافة محل',
+                    onPressed: s.busy ? null : () => _addStore(creatable),
+                    icon: const Icon(Icons.add_business_outlined)),
+              if (visibleOrganizations.isNotEmpty)
+                PopupMenuButton<String>(
+                  tooltip: 'إعدادات المؤسسة',
+                  icon: const Icon(Icons.settings_outlined),
+                  enabled: !s.busy,
+                  onSelected: (action) => _organizationAction(
+                      action, visibleOrganizations, details),
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(
+                        value: 'settings', child: Text('إعدادات المؤسسة')),
+                    PopupMenuItem(
+                        value: 'stores', child: Text('إدارة المحلات')),
+                  ],
+                ),
               if (s.account != null)
                 IconButton(
                     onPressed: s.busy ? null : s.logout,
@@ -418,7 +687,7 @@ class _StoreGateState extends State<_StoreGate> {
             child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 650),
                 child: RefreshIndicator(
-                    onRefresh: s.reloadStores,
+                    onRefresh: _refresh,
                     notificationPredicate: (notification) =>
                         s.stage == PlatformStage.stores &&
                         defaultScrollNotificationPredicate(notification),
@@ -453,69 +722,7 @@ class _StoreGateState extends State<_StoreGate> {
                           if (s.stage == PlatformStage.changing)
                             const Text('جارٍ فتح المحل…'),
                           if (s.stage == PlatformStage.stores) ...[
-                            for (final organization in s.ownedOrganizations)
-                              Card(
-                                child: ListTile(
-                                  leading: const Icon(Icons.business_outlined),
-                                  title: Text('محلات ${organization['name']}'),
-                                  trailing: const Icon(Icons.chevron_right),
-                                  onTap: s.busy
-                                      ? null
-                                      : () async {
-                                          await Navigator.of(context).push(
-                                            MaterialPageRoute<void>(
-                                              builder: (_) =>
-                                                  OrganizationStoresScreen(
-                                                session: s,
-                                                organization: organization,
-                                              ),
-                                            ),
-                                          );
-                                          if (context.mounted) {
-                                            await s.reloadStores();
-                                          }
-                                        },
-                                ),
-                              ),
-                            if (s.stores.isEmpty)
-                              const Text(
-                                  'لا توجد محلات مرتبطة بهذا الحساب حاليًا.'),
-                            for (final store in s.stores)
-                              Card(
-                                  color:
-                                      Theme.of(context).scaffoldBackgroundColor,
-                                  shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(12),
-                                      side: const BorderSide(
-                                          color: AppColors.whiteColor2)),
-                                  child: ListTile(
-                                      key: Key('store-${store.id}'),
-                                      title: Text(store.name),
-                                      subtitle: Column(
-                                          mainAxisSize: MainAxisSize.min,
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                                '${store.roleLabel} · ${store.stateLabel}'),
-                                            Text(_lastEntryLabel(
-                                                context, store.lastEnteredAt)),
-                                          ]),
-                                      leading: StoreBrandLogo(
-                                          branding: store.branding?.logo == null
-                                              ? null
-                                              : store.branding,
-                                          width: 48,
-                                          height: 48,
-                                          fallback: const SizedBox.square(
-                                              dimension: 48,
-                                              child: Icon(
-                                                  Icons.storefront_outlined,
-                                                  color:
-                                                      AppColors.primaryColor))),
-                                      onTap: store.available && !s.busy
-                                          ? () => s.enter(store)
-                                          : null)),
+                            _shopList(details, visibleOrganizations),
                             if (s.account?['is_super_admin'] == true) ...[
                               const Divider(),
                               const Text('دخول دعم مؤقت'),

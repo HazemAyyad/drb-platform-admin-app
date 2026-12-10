@@ -6,13 +6,15 @@ import '../../../../core/utils/assets_manger.dart';
 import '../controller/splash_controller.dart';
 
 class SplashScreen extends GetView<SplashController> {
-  const SplashScreen({super.key, this.logo});
+  const SplashScreen({super.key, this.logo, this.backgroundColor});
 
   final Widget? logo;
+  final Color? backgroundColor;
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: backgroundColor,
       body: Center(
         child: logo ??
             Image.asset(

@@ -20,6 +20,8 @@ class StoreChoice {
   StoreChoice(this.data);
   final Map<String, dynamic> data;
   String get id => data['id'].toString();
+  String? get organizationId => data['organization_id'] as String?;
+  String? get organizationName => data['organization_name'] as String?;
   String get name =>
       (data['display_name'] ?? data['name'])?.toString() ?? 'محل';
   late final StoreBranding? branding =
@@ -372,6 +374,13 @@ class PlatformSession extends ChangeNotifier {
       'registration_id': id,
       'code': code,
     });
+  }
+
+  Future<int> resendOrganizationRegistration(String id) async {
+    final result = await _central(
+        'POST', 'auth/organization-registration/resend',
+        data: {'registration_id': id});
+    return result['resend_after'] as int? ?? 60;
   }
 
   Future<void> resetAccountPassword({
