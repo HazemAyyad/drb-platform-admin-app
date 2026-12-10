@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -100,7 +101,9 @@ class PlatformAdminApp extends StatelessWidget {
                           const BottomNavBarScreen())
                       : session.stage == PlatformStage.signedOut
                           ? (loginBuilder?.call(context) ?? const LoginScreen())
-                          : session.stage == PlatformStage.restoring
+                          : session.stage == PlatformStage.restoring ||
+                                  session.openingOnlyStore ||
+                                  session.restoringAccess
                               ? const SplashScreen()
                               : _StoreGate(session: session),
                   getPages: AppPages.pages
@@ -231,7 +234,26 @@ class _PlatformNotice extends StatefulWidget {
   State<_PlatformNotice> createState() => _PlatformNoticeState();
 }
 
-class _PlatformNoticeState extends State<_PlatformNotice> {
+class _PlatformNoticeState extends State<_PlatformNotice>
+    with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    unawaited(
+        widget.session.foregroundChanged(state == AppLifecycleState.resumed));
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
   String? _shown;
   void _scheduleNotice() {
     final message = widget.session.message;

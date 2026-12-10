@@ -142,9 +142,18 @@ class PlatformSession extends ChangeNotifier {
   List<StoreChoice> stores = [];
   StoreChoice? selected;
   Timer? _expiry;
+  Future<bool>? _renewal;
+  bool _disposed = false;
+  bool _foreground = true;
   int _revision = 0;
   bool _busy = false;
   bool get busy => _busy;
+  bool get openingOnlyStore =>
+      stores.length == 1 && stage == PlatformStage.changing;
+  bool get restoringAccess =>
+      stage == PlatformStage.active &&
+      PlatformRuntime.lease != null &&
+      PlatformRuntime.lease!.expired;
   bool get isSupport => PlatformRuntime.lease?.support != null;
   bool get readOnly => PlatformRuntime.lease?.support?['read_only'] == true;
   bool get ready =>
@@ -169,12 +178,13 @@ class PlatformSession extends ChangeNotifier {
   Future<void> restore() => _action(() async {
         branding = brandingCache?.last;
         _centralToken = await storage.read();
-        PlatformRuntime.rememberLogin = _centralToken != null;
+        PlatformRuntime.rememberLogin = false;
         if (_centralToken == null) {
           stage = PlatformStage.signedOut;
           return;
         }
         final me = await _central('GET', 'me');
+        PlatformRuntime.rememberLogin = me['remember'] == true;
         account = Map<String, dynamic>.from(me['user'] as Map);
         await _loadStores(autoSelect: true);
       });
@@ -187,8 +197,11 @@ class PlatformSession extends ChangeNotifier {
         }
         await storage.clear();
         _centralToken = null;
-        final data = await _central('POST', 'auth/login',
-            data: {'email': email.trim(), 'password': password});
+        final data = await _central('POST', 'auth/login', data: {
+          'email': email.trim(),
+          'password': password,
+          'remember': remember
+        });
         final token = data['platform_token']?.toString() ?? '';
         if (!token.startsWith('rps_')) {
           throw const FormatException('تعذر التحقق من جلسة المنصة');
@@ -196,7 +209,9 @@ class PlatformSession extends ChangeNotifier {
         _centralToken = token;
         PlatformRuntime.rememberLogin = remember;
         account = Map<String, dynamic>.from(data['user'] as Map);
-        if (remember) await storage.write(token);
+        // Both policies survive closing the app; remember controls the server's
+        // inactivity window (one week or one month), never password storage.
+        await storage.write(token);
         await _loadStores(autoSelect: true);
       });
 
@@ -326,8 +341,125 @@ class PlatformSession extends ChangeNotifier {
     await prepareLocalSession?.call();
     if (!PlatformRuntime.valid(lease)) return;
     stage = PlatformStage.active;
-    _expiry = Timer(expires.difference(DateTime.now().toUtc()),
-        () => unawaited(_expireStore()));
+    _scheduleExpiry(lease);
+  }
+
+  void _scheduleExpiry(TenantLease lease) {
+    _expiry?.cancel();
+    final remaining = lease.expiresAt.difference(DateTime.now().toUtc());
+    final delay =
+        lease.support == null && remaining > const Duration(minutes: 1)
+            ? remaining - const Duration(minutes: 1)
+            : remaining.isNegative
+                ? Duration.zero
+                : remaining;
+    _expiry = Timer(delay, () {
+      if (lease.support != null) {
+        unawaited(_expireStore());
+      } else {
+        unawaited(refreshAccess());
+      }
+    });
+  }
+
+  /// The backend extends this exact grant, preserving navigation, controllers,
+  /// pending financial operation IDs and the selected shop. Never replay writes.
+  Future<bool> refreshAccess() {
+    if (_renewal != null) return _renewal!;
+    final lease = PlatformRuntime.lease;
+    if (_disposed ||
+        !_foreground ||
+        _busy ||
+        stage != PlatformStage.active ||
+        lease == null ||
+        lease.support != null ||
+        _centralToken == null) {
+      return Future.value(false);
+    }
+    final pending = _refreshAccess(lease);
+    _renewal = pending;
+    if (lease.expired) notifyListeners();
+    return pending.whenComplete(() {
+      if (identical(_renewal, pending)) _renewal = null;
+    });
+  }
+
+  bool _sameLease(TenantLease lease) =>
+      !_disposed &&
+      identical(PlatformRuntime.lease, lease) &&
+      lease.epoch == PlatformRuntime.epoch;
+
+  Future<bool> _refreshAccess(TenantLease lease) async {
+    try {
+      final response = await _central('POST', 'stores/${lease.storeId}/renew',
+          data: {'store_token': lease.token});
+      if (!_sameLease(lease)) return false;
+      final expiry = DateTime.tryParse('${response['expires_at']}')?.toUtc();
+      if (response['store_id'] != lease.storeId ||
+          expiry == null ||
+          !expiry.isAfter(DateTime.now().toUtc())) {
+        throw const FormatException('invalid_renewed_store_session');
+      }
+      lease.expiresAt = expiry;
+      message = '';
+      _scheduleExpiry(lease);
+      notifyListeners();
+      return true;
+    } catch (error) {
+      if (!_sameLease(lease)) return false;
+      final status = error is DioException ? error.response?.statusCode : null;
+      final payload = error is DioException ? error.response?.data : null;
+      final centralExpired = status == 401 &&
+          payload is Map &&
+          const [
+            'platform_session_expired',
+            'platform_token_invalid',
+            'platform_token_required'
+          ].contains(payload['code']);
+      if (centralExpired) {
+        _centralToken = null;
+        account = null;
+        PlatformRuntime.rememberLogin = false;
+        await storage.clear();
+      }
+      if (status != 401 && status != 403 && !lease.expired) {
+        // A temporary network failure must not discard a still-valid grant.
+        _expiry?.cancel();
+        final remaining = lease.expiresAt.difference(DateTime.now().toUtc());
+        _expiry = Timer(
+            remaining < const Duration(seconds: 30)
+                ? remaining
+                : const Duration(seconds: 30),
+            () => unawaited(refreshAccess()));
+        return false;
+      }
+      await _clearTenant(requirePurge: false);
+      if (_disposed) return false;
+      stage =
+          centralExpired ? PlatformStage.signedOut : PlatformStage.unavailable;
+      message = centralExpired
+          ? 'انتهت جلسة الحساب. سجل الدخول من جديد.'
+          : status == 401 || status == 403
+              ? 'المحل أو صلاحيات الحساب غير متاحة حاليًا.'
+              : 'تعذر الاتصال بالمنصة. أعد المحاولة عند توفر الاتصال.';
+      notifyListeners();
+      return false;
+    }
+  }
+
+  Future<void> resume() async {
+    final lease = PlatformRuntime.lease;
+    if (stage != PlatformStage.active || lease == null) return;
+    if (lease.support != null) {
+      if (lease.expired) await _expireStore();
+      return;
+    }
+    await refreshAccess();
+  }
+
+  Future<void> foregroundChanged(bool foreground) async {
+    _foreground = foreground;
+    if (foreground) await resume();
   }
 
   Future<void> _expireStore() async {
@@ -343,6 +475,10 @@ class PlatformSession extends ChangeNotifier {
   Future<void> _tenantFailed(int status, Map<String, dynamic> data) async {
     if (_busy) {
       return; // Bootstrap handles its own error before exposing a view.
+    }
+    if (status == 401 && data['code'] == 'store_token_expired' && !isSupport) {
+      await refreshAccess();
+      return;
     }
     if (status == 403 &&
         !const [
@@ -477,6 +613,14 @@ class PlatformSession extends ChangeNotifier {
     } finally {
       _busy = false;
       notifyListeners();
+      final lease = PlatformRuntime.lease;
+      if (stage == PlatformStage.active &&
+          lease?.support == null &&
+          lease != null &&
+          lease.expiresAt.difference(DateTime.now().toUtc()) <=
+              const Duration(minutes: 2)) {
+        unawaited(refreshAccess());
+      }
     }
   }
 
@@ -516,6 +660,7 @@ class PlatformSession extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     _expiry?.cancel();
     PlatformRuntime.invalidate();
     tenant?.close(force: true);

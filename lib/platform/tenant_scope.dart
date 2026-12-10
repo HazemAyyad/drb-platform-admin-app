@@ -16,7 +16,7 @@ class TenantLease {
       required this.epoch,
       this.support});
   final String storeId, accountId, token;
-  final DateTime expiresAt;
+  DateTime expiresAt;
   final int epoch;
   Map<String, dynamic>? support;
   final CancelToken cancellation = CancelToken();

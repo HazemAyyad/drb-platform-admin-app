@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:async';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -104,7 +105,8 @@ void main() {
     expect(
       find.byWidgetPredicate((widget) =>
           widget is Image &&
-          widget.image == const AssetImage('assets/images/drb_store_picker.png')),
+          widget.image ==
+              const AssetImage('assets/images/drb_store_picker.png')),
       findsOneWidget,
     );
     final context = tester.element(first);
@@ -362,6 +364,38 @@ void main() {
     expect(find.byType(Dialog), findsNothing);
     expect(find.byKey(const Key('store-a')), findsOneWidget);
     expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    fixture.dispose();
+    PlatformRuntime.environment = null;
+    Get.reset();
+  });
+
+  testWidgets(
+      'single-store employee sees original splash instead of store picker during entry',
+      (tester) async {
+    Get.testMode = true;
+    final fixture = PlatformFixture()
+      ..oneStore = true
+      ..employeeOnly = true;
+    await fixture.session.restore();
+    await tester.pumpWidget(sessionHost(fixture));
+    fixture.hold = Completer<void>();
+    late Future<void> login;
+    await tester.runAsync(() async {
+      login = fixture.login();
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+    });
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.byType(SplashScreen), findsOneWidget);
+    expect(find.text('اختيار المحل'), findsNothing);
+    expect(find.text('جارٍ فتح المحل…'), findsNothing);
+    fixture.hold!.complete();
+    await tester.runAsync(() => login);
+    fixture.hold = null;
+    await tester.pumpAndSettle();
+    expect(fixture.session.ready, isTrue);
+    expect(find.text('اختيار المحل'), findsNothing);
     await tester.pumpWidget(const SizedBox());
     fixture.dispose();
     PlatformRuntime.environment = null;

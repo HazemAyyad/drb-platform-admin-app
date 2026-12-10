@@ -51,6 +51,10 @@ class PlatformFixture {
       offline = false,
       supportWrite = false;
   bool oneStore = false, suspended = false, supervisor = false;
+  bool employeeOnly = false, denyRenewal = false, expireCentral = false;
+  bool remembered = false;
+  Completer<void>? holdRenewal;
+  int storeSeconds = 3600;
   DateTime? supportExpires;
   Completer<void>? hold;
   String current = 'a';
@@ -83,7 +87,8 @@ class PlatformFixture {
       status = 401;
       return {'code': 'invalid_credentials'};
     }
-    if (path.endsWith('/auth/login'))
+    if (path.endsWith('/auth/login')) {
+      remembered = (r.data as Map)['remember'] == true;
       return {
         'platform_token': 'rps_fixture.secret',
         'user': {
@@ -92,8 +97,10 @@ class PlatformFixture {
           'can_write_support': true
         }
       };
+    }
     if (path == '/api/platform/me')
       return {
+        'remember': remembered,
         'user': {'id': 'central-owner'}
       };
     if (path == '/api/platform/stores')
@@ -104,7 +111,7 @@ class PlatformFixture {
             'name': 'Store A',
             'branding': brands['a'],
             'last_entered_at': lastEntries['a'],
-            'role': 'owner',
+            'role': employeeOnly ? 'employee' : 'owner',
             'status': suspended ? 'provisioning' : 'active',
             'available': !suspended
           },
@@ -129,7 +136,24 @@ class PlatformFixture {
       return {
         'store_id': current,
         'store_token': 'rtp_$current.secret',
-        'expires_in': 3600
+        'expires_in': storeSeconds
+      };
+    }
+    if (path.endsWith('/renew')) {
+      if (holdRenewal != null) await holdRenewal!.future;
+      if (denyRenewal || expireCentral) {
+        status = 401;
+        return {
+          'code':
+              expireCentral ? 'platform_session_expired' : 'store_token_revoked'
+        };
+      }
+      return {
+        'store_id': current,
+        'expires_at': DateTime.now()
+            .toUtc()
+            .add(const Duration(hours: 1))
+            .toIso8601String()
       };
     }
     if (path.endsWith('/bootstrap'))
@@ -174,8 +198,9 @@ class PlatformFixture {
         'user': {
           'id': 1,
           'name': 'Owner $captured',
-          'type': captured == 'a' ? 'admin' : 'employee',
-          if (captured != 'a') 'employee': {'id': 1, 'user_id': 1},
+          'type': captured == 'a' && !employeeOnly ? 'admin' : 'employee',
+          if (captured != 'a' || employeeOnly)
+            'employee': {'id': 1, 'user_id': 1},
         },
         'employee_permissions': captured == 'a' ? [1] : [2]
       };
@@ -291,6 +316,130 @@ void main() {
     expect(f.session.ready, isTrue);
     expect(f.session.selected?.id, 'a');
     expect(PlatformRuntime.canSwitchStore, isFalse);
+  });
+
+  test(
+      'employee with one shop enters without a picker and requests remembered lifetime',
+      () async {
+    f.oneStore = true;
+    f.employeeOnly = true;
+    await f.login(remember: true);
+    expect(f.session.ready, isTrue);
+    expect(f.session.localUser!['user']['type'], 'employee');
+    expect(PlatformRuntime.canSwitchStore, isFalse);
+    expect(
+        (f.requests.firstWhere((r) => r.uri.path.endsWith('/auth/login')).data
+            as Map)['remember'],
+        isTrue);
+  });
+
+  test('normal login also persists across restart without turning remember on',
+      () async {
+    f.oneStore = true;
+    await f.login();
+    expect(f.storage.value, isNotNull);
+    await f.session.restore();
+    expect(f.session.ready, isTrue);
+    expect(PlatformRuntime.rememberLogin, isFalse);
+  });
+
+  test('background time does not renew inactivity but foreground entry does',
+      () async {
+    f.oneStore = true;
+    await f.login();
+    await f.session.foregroundChanged(false);
+    expect(await f.session.refreshAccess(), isFalse);
+    expect(f.requests.where((r) => r.uri.path.endsWith('/renew')), isEmpty);
+    await f.session.foregroundChanged(true);
+    expect(f.requests.where((r) => r.uri.path.endsWith('/renew')).length, 1);
+  });
+
+  test('resuming an expired shop grant renews in place for admin and employee',
+      () async {
+    for (final employee in [false, true]) {
+      f.oneStore = true;
+      f.employeeOnly = employee;
+      await f.login(remember: true);
+      final lease = PlatformRuntime.lease!;
+      final client = f.session.tenant;
+      final resets = f.resets;
+      final epoch = PlatformRuntime.epoch;
+      PlatformRuntime.scoped('draft', () => 'unfinished form');
+      lease.expiresAt =
+          DateTime.now().toUtc().subtract(const Duration(seconds: 2));
+      await f.session.resume();
+      expect(f.session.ready, isTrue);
+      expect(PlatformRuntime.lease, same(lease));
+      expect(f.session.tenant, same(client));
+      expect(f.resets, resets);
+      expect(PlatformRuntime.epoch, epoch);
+      expect(PlatformRuntime.scoped('draft', () => 'lost'), 'unfinished form');
+      expect(f.session.localUser!['user']['type'],
+          employee ? 'employee' : 'admin');
+    }
+  });
+
+  test(
+      'concurrent renewals issue one request and do not replay business writes',
+      () async {
+    f.oneStore = true;
+    await f.login();
+    f.holdRenewal = Completer<void>();
+    final first = f.session.refreshAccess();
+    final second = f.session.refreshAccess();
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+    f.holdRenewal!.complete();
+    expect(await first, isTrue);
+    expect(await second, isTrue);
+    expect(f.requests.where((r) => r.uri.path.endsWith('/renew')).length, 1);
+    expect(f.requests.any((r) => r.uri.path.contains('sales/')), isFalse);
+  });
+
+  test('renewal cannot reopen a revoked shop grant or expired central session',
+      () async {
+    f.oneStore = true;
+    await f.login(remember: true);
+    f.denyRenewal = true;
+    expect(await f.session.refreshAccess(), isFalse);
+    expect(f.session.stage, PlatformStage.unavailable);
+    expect(PlatformRuntime.lease, isNull);
+    expect(f.storage.value, isNotNull);
+    f.denyRenewal = false;
+    await f.login(remember: true);
+    f.expireCentral = true;
+    expect(await f.session.refreshAccess(), isFalse);
+    expect(f.session.stage, PlatformStage.signedOut);
+    expect(f.storage.value, isNull);
+  });
+
+  test(
+      'offline renewal retains valid access but does not expose expired access',
+      () async {
+    f.oneStore = true;
+    await f.login(remember: true);
+    f.offline = true;
+    expect(await f.session.refreshAccess(), isFalse);
+    expect(f.session.ready, isTrue);
+    PlatformRuntime.lease!.expiresAt =
+        DateTime.now().toUtc().subtract(const Duration(seconds: 1));
+    await f.session.resume();
+    expect(f.session.ready, isFalse);
+    expect(f.session.stage, PlatformStage.unavailable);
+    expect(f.storage.value, isNotNull);
+  });
+
+  test('late renewal after logout never restores the previous account',
+      () async {
+    f.oneStore = true;
+    await f.login(remember: true);
+    f.holdRenewal = Completer<void>();
+    final pending = f.session.refreshAccess();
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+    await f.session.logout();
+    f.holdRenewal!.complete();
+    expect(await pending, isFalse);
+    expect(f.session.stage, PlatformStage.signedOut);
+    expect(PlatformRuntime.lease, isNull);
   });
 
   test(
