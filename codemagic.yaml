@@ -24,7 +24,8 @@ workflows:
       - name: Resolve Firebase and contacts iOS dependencies
         script: |
           cd ios
-          pod update Firebase cloud_firestore firebase_core firebase_messaging flutter_contacts
+          # CocoaPods installs new Podfile dependencies during a targeted update.
+          pod update Firebase cloud_firestore firebase_core firebase_messaging
       - name: Apply App Store signing profile
         script: xcode-project use-profiles
       - name: Build DRB for TestFlight
