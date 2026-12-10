@@ -300,6 +300,10 @@ class _StoreManagersState extends State<_StoreManagersScreen> {
     );
     if (created != true || !mounted) return;
     final inviteCode = code!;
+    final inviteLink = widget.session.environment.root
+        .resolve('platform/store-invitation')
+        .replace(fragment: inviteCode)
+        .toString();
     await showDialog<void>(
       context: context,
       barrierDismissible: false,
@@ -309,7 +313,7 @@ class _StoreManagersState extends State<_StoreManagersScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             const Text(
-                'انسخ الرمز وابعته للمدير. بيستخدمه من «قبول دعوة محل» خلال 48 ساعة.'),
+                'الدعوة صالحة لمدة 48 ساعة. بإمكانك كمان مشاركة الرابط مع المدير.'),
             const SizedBox(height: 12),
             SelectableText(inviteCode, textDirection: TextDirection.ltr),
           ],
@@ -319,6 +323,13 @@ class _StoreManagersState extends State<_StoreManagersScreen> {
               onPressed: () => Navigator.pop(context),
               child: const Text('إغلاق')),
           FilledButton(
+            onPressed: () async {
+              await Clipboard.setData(ClipboardData(text: inviteLink));
+              if (context.mounted) Navigator.pop(context);
+            },
+            child: const Text('نسخ الرابط'),
+          ),
+          TextButton(
             onPressed: () async {
               await Clipboard.setData(ClipboardData(text: inviteCode));
               if (context.mounted) Navigator.pop(context);
@@ -433,7 +444,8 @@ Future<void> showStoreInvitation(BuildContext context, PlatformSession session,
       title: 'قبول دعوة محل',
       submitLabel: 'قبول الدعوة',
       fields: [
-        const _Field('code', 'رمز الدعوة', latin: true),
+        _Field('code', 'رمز الدعوة',
+            latin: true, initial: session.invitationCode),
         if (!signedIn) ...[
           if (existingAccount)
             const _Field('email', 'البريد الإلكتروني', latin: true)
@@ -461,7 +473,8 @@ Future<void> showStoreInvitation(BuildContext context, PlatformSession session,
           ? 'تم قبول الدعوة.'
           : 'تم قبول الدعوة. سجّل الدخول ببريدك وكلمة المرور.'),
     ));
-    if (signedIn) await session.reloadStores();
+    session.clearInvitationCode();
+    if (signedIn) await session.reloadAfterInvitation();
   }
 }
 

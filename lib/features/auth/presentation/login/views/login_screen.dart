@@ -14,10 +14,14 @@ import '../widgets/remember_me.dart';
 
 class LoginScreen extends GetView<LoginController> {
   const LoginScreen(
-      {super.key, this.onAcceptStoreInvitation, this.onRecoverAccount});
+      {super.key,
+      this.onAcceptStoreInvitation,
+      this.onRecoverAccount,
+      this.onRegisterOrganization});
 
   final VoidCallback? onAcceptStoreInvitation;
   final VoidCallback? onRecoverAccount;
+  final VoidCallback? onRegisterOrganization;
 
   @override
   Widget build(BuildContext context) {
@@ -69,10 +73,10 @@ class LoginScreen extends GetView<LoginController> {
                 ? const EdgeInsets.symmetric(vertical: 13, horizontal: 12)
                 : null,
           ),
-          if (onAcceptStoreInvitation != null)
+          if (onRegisterOrganization != null)
             TextButton(
-              onPressed: onAcceptStoreInvitation,
-              child: const Text('قبول دعوة محل'),
+              onPressed: onRegisterOrganization,
+              child: const Text('تسجيل مؤسسة'),
             ),
           Obx(
             () {
@@ -141,6 +145,13 @@ class LoginScreen extends GetView<LoginController> {
     );
     return Scaffold(
       resizeToAvoidBottomInset: true,
+      floatingActionButton: onAcceptStoreInvitation == null
+          ? null
+          : FloatingActionButton.extended(
+              onPressed: onAcceptStoreInvitation,
+              icon: const Icon(Icons.mark_email_read_outlined),
+              label: const Text('قبول الدعوة'),
+            ),
       body: desktop
           ? DesktopAuthLayout(child: form)
           : SingleChildScrollView(

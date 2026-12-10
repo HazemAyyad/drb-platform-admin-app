@@ -7,7 +7,6 @@ import '../core/services/app_dependency_registry.dart';
 import '../core/services/languague_service.dart';
 import '../core/services/translations_service.dart';
 import '../core/theme/themes.dart';
-import '../core/helpers/auth_logo.dart';
 import '../core/helpers/helpers.dart';
 import '../core/services/final_classes.dart';
 import '../core/services/theme_service.dart';
@@ -24,6 +23,7 @@ import '../routes/app_routes.dart';
 import 'platform_session.dart';
 import 'platform_account_recovery_screen.dart';
 import 'organization_stores_screen.dart';
+import 'organization_registration_screen.dart';
 import 'tenant_scope.dart';
 import '../branding/store_branding.dart';
 import '../branding/branding_editor.dart';
@@ -105,6 +105,15 @@ class PlatformAdminApp extends StatelessWidget {
                           ? (loginBuilder?.call(context) ??
                               Builder(
                                 builder: (context) => LoginScreen(
+                                  onRegisterOrganization: session.busy
+                                      ? null
+                                      : () => Navigator.of(context).push(
+                                            MaterialPageRoute<void>(
+                                              builder: (_) =>
+                                                  OrganizationRegistrationScreen(
+                                                      session: session),
+                                            ),
+                                          ),
                                   onRecoverAccount: () =>
                                       Navigator.of(context).push(
                                     MaterialPageRoute<void>(
@@ -113,16 +122,17 @@ class PlatformAdminApp extends StatelessWidget {
                                               session: session),
                                     ),
                                   ),
-                                  onAcceptStoreInvitation: session.busy
-                                      ? null
-                                      : () => chooseInvitationAccount(
-                                          context, session),
+                                  onAcceptStoreInvitation:
+                                      session.busy || !session.hasInvitationLink
+                                          ? null
+                                          : () => chooseInvitationAccount(
+                                              context, session),
                                 ),
                               ))
                           : session.stage == PlatformStage.restoring ||
                                   session.openingOnlyStore ||
                                   session.restoringAccess
-                              ? const SplashScreen()
+                              ? const SplashScreen(logo: _PlatformGoldLogo())
                               : _StoreGate(session: session),
                   getPages: AppPages.pages
                       .where((page) => !const [
@@ -207,6 +217,35 @@ class PlatformAdminApp extends StatelessWidget {
                                                     ])))),
                                       Expanded(
                                           child: child ?? const SizedBox()),
+                                      if (session.ready &&
+                                          !session.isSupport &&
+                                          session.hasInvitationLink)
+                                        Material(
+                                          child: SafeArea(
+                                            top: false,
+                                            child: Align(
+                                              alignment: AlignmentDirectional
+                                                  .centerEnd,
+                                              child: Padding(
+                                                padding:
+                                                    const EdgeInsets.all(8),
+                                                child: FilledButton.icon(
+                                                  onPressed: session.busy
+                                                      ? null
+                                                      : () => showStoreInvitation(
+                                                          Get.overlayContext!,
+                                                          session,
+                                                          existingAccount:
+                                                              true),
+                                                  icon: const Icon(Icons
+                                                      .mark_email_read_outlined),
+                                                  label:
+                                                      const Text('قبول الدعوة'),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
                                     ])))));
                   },
                 ));
@@ -309,6 +348,18 @@ class _StoreGuard extends GetMiddleware {
 }
 
 /// This is the only new flow: store selection and platform access states.
+class _PlatformGoldLogo extends StatelessWidget {
+  const _PlatformGoldLogo();
+
+  @override
+  Widget build(BuildContext context) => Image.asset(
+        'assets/images/drb_store_picker.png',
+        width: 191,
+        height: 137,
+        fit: BoxFit.contain,
+      );
+}
+
 class _StoreGate extends StatefulWidget {
   const _StoreGate({required this.session});
   final PlatformSession session;
@@ -339,6 +390,17 @@ class _StoreGateState extends State<_StoreGate> {
   Widget build(BuildContext context) {
     final s = widget.session;
     return Scaffold(
+        floatingActionButton: s.stage == PlatformStage.stores &&
+                (s.hasStoreInvitation || s.hasInvitationLink)
+            ? FloatingActionButton.extended(
+                onPressed: s.busy
+                    ? null
+                    : () =>
+                        showStoreInvitation(context, s, existingAccount: true),
+                icon: const Icon(Icons.mark_email_read_outlined),
+                label: const Text('قبول الدعوة'),
+              )
+            : null,
         appBar: AppBar(
             title: Text('اختيار المحل',
                 style: Theme.of(context)
@@ -362,7 +424,13 @@ class _StoreGateState extends State<_StoreGate> {
                         defaultScrollNotificationPredicate(notification),
                     child: ListView(
                         physics: const AlwaysScrollableScrollPhysics(),
-                        padding: const EdgeInsets.all(24),
+                        padding: EdgeInsets.fromLTRB(
+                            24,
+                            24,
+                            24,
+                            s.hasStoreInvitation || s.hasInvitationLink
+                                ? 90
+                                : 24),
                         children: [
                           Center(
                               child: StoreBrandLogo(
@@ -371,14 +439,7 @@ class _StoreGateState extends State<_StoreGate> {
                                       : null,
                                   width: 191,
                                   height: 137,
-                                  fallback: s.stage == PlatformStage.stores
-                                      ? Image.asset(
-                                          'assets/images/drb_store_picker.png',
-                                          width: 191,
-                                          height: 137,
-                                          fit: BoxFit.contain,
-                                        )
-                                      : const AppLogo())),
+                                  fallback: const _PlatformGoldLogo())),
                           const SizedBox(height: 24),
                           if (s.stage == PlatformStage.unavailable &&
                               s.branding?.customized == true)
@@ -419,13 +480,6 @@ class _StoreGateState extends State<_StoreGate> {
                             if (s.stores.isEmpty)
                               const Text(
                                   'لا توجد محلات مرتبطة بهذا الحساب حاليًا.'),
-                            TextButton(
-                              onPressed: s.busy
-                                  ? null
-                                  : () => showStoreInvitation(context, s,
-                                      existingAccount: true),
-                              child: const Text('قبول دعوة محل'),
-                            ),
                             for (final store in s.stores)
                               Card(
                                   color:

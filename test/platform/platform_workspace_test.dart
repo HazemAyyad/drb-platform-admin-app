@@ -370,8 +370,34 @@ void main() {
     Get.reset();
   });
 
-  testWidgets(
-      'single-store employee sees original splash instead of store picker during entry',
+  testWidgets('store invitation button only appears for a pending invitation',
+      (tester) async {
+    Get.testMode = true;
+    final fixture = PlatformFixture();
+    await tester.runAsync(() => fixture.login());
+    await tester.pumpWidget(sessionHost(fixture));
+    await tester.pumpAndSettle();
+    expect(find.text('قبول الدعوة'), findsNothing);
+
+    fixture.storeInvitationExpires =
+        DateTime.now().add(const Duration(hours: 1));
+    await tester.runAsync(fixture.session.reloadStores);
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(FloatingActionButton, 'قبول الدعوة'),
+        findsOneWidget);
+
+    fixture.storeInvitationExpires =
+        DateTime.now().subtract(const Duration(minutes: 1));
+    await tester.runAsync(fixture.session.reloadStores);
+    await tester.pumpAndSettle();
+    expect(find.text('قبول الدعوة'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    fixture.dispose();
+    PlatformRuntime.environment = null;
+    Get.reset();
+  });
+
+  testWidgets('single-store employee sees the gold logo during entry',
       (tester) async {
     Get.testMode = true;
     final fixture = PlatformFixture()
@@ -383,11 +409,20 @@ void main() {
     late Future<void> login;
     await tester.runAsync(() async {
       login = fixture.login();
-      await Future<void>.delayed(const Duration(milliseconds: 30));
+      for (var attempt = 0;
+          attempt < 100 &&
+              !fixture.requests.any((r) => r.uri.path == '/api/me');
+          attempt++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
     });
+    expect(fixture.session.openingOnlyStore, isTrue,
+        reason: fixture.session.message);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
     expect(find.byType(SplashScreen), findsOneWidget);
+    expect(find.image(const AssetImage('assets/images/drb_store_picker.png')),
+        findsOneWidget);
     expect(find.text('اختيار المحل'), findsNothing);
     expect(find.text('جارٍ فتح المحل…'), findsNothing);
     fixture.hold!.complete();

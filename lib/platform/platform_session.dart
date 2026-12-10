@@ -142,6 +142,14 @@ class PlatformSession extends ChangeNotifier {
   Map<String, dynamic>? account, localUser, settings;
   List<StoreChoice> stores = [];
   List<Map<String, dynamic>> ownedOrganizations = [];
+  DateTime? _storeInvitationExpiresAt;
+  Timer? _storeInvitationExpiry;
+  bool get hasStoreInvitation =>
+      _storeInvitationExpiresAt?.isAfter(DateTime.now()) ?? false;
+  String? invitationCode;
+  DateTime? _invitationExpiresAt;
+  Timer? _invitationExpiry;
+  Uri? _pendingInvitation;
   StoreChoice? selected;
   Timer? _expiry;
   Future<bool>? _renewal;
@@ -183,12 +191,14 @@ class PlatformSession extends ChangeNotifier {
         PlatformRuntime.rememberLogin = false;
         if (_centralToken == null) {
           stage = PlatformStage.signedOut;
+          await _checkPendingInvitation();
           return;
         }
         final me = await _central('GET', 'me');
         PlatformRuntime.rememberLogin = me['remember'] == true;
         account = Map<String, dynamic>.from(me['user'] as Map);
         await _loadStores(autoSelect: true);
+        await _checkPendingInvitation();
       });
 
   Future<void> login(String email, String password, {bool remember = false}) =>
@@ -232,10 +242,20 @@ class PlatformSession extends ChangeNotifier {
     ownedOrganizations = (data['owned_organizations'] as List? ?? [])
         .map((organization) => Map<String, dynamic>.from(organization as Map))
         .toList();
+    _storeInvitationExpiry?.cancel();
+    _storeInvitationExpiresAt =
+        DateTime.tryParse(data['store_invitation_expires_at'].toString());
+    if (hasStoreInvitation) {
+      _storeInvitationExpiry =
+          Timer(_storeInvitationExpiresAt!.difference(DateTime.now()), () {
+        if (!_disposed) notifyListeners();
+      });
+    }
     stage = PlatformStage.stores;
     branding = null; // The central picker has no selected store identity.
     if (autoSelect &&
         ownedOrganizations.isEmpty &&
+        !hasStoreInvitation &&
         stores.length == 1 &&
         stores.single.available) {
       await _enter(stores.single);
@@ -245,6 +265,62 @@ class PlatformSession extends ChangeNotifier {
   Future<Map<String, dynamic>> organizationRequest(String method, String path,
           {Object? data}) =>
       _central(method, path, data: data);
+
+  void receiveInvitationLink(Uri uri) {
+    if (uri.scheme != 'drbikeplatform' || uri.host != 'store-invitation')
+      return;
+    _pendingInvitation = uri;
+    if (stage != PlatformStage.restoring) unawaited(_checkPendingInvitation());
+  }
+
+  Future<void> _checkPendingInvitation() async {
+    final uri = _pendingInvitation;
+    _pendingInvitation = null;
+    final code = uri?.pathSegments.singleOrNull;
+    if (code == null ||
+        !RegExp(r'^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.[0-9a-f]{64}$')
+            .hasMatch(code)) return;
+    final revision = _revision;
+    final parts = code.split('.');
+    try {
+      final result = await _central('POST', 'invitations/${parts[0]}/check',
+          data: {'invitation_token': parts[1]});
+      final expires = DateTime.tryParse(result['expires_at'].toString());
+      if (_disposed ||
+          revision != _revision ||
+          result['available'] != true ||
+          expires == null ||
+          !expires.isAfter(DateTime.now())) return;
+      _invitationExpiry?.cancel();
+      invitationCode = code;
+      _invitationExpiresAt = expires;
+      _invitationExpiry =
+          Timer(expires.difference(DateTime.now()), clearInvitationCode);
+      notifyListeners();
+    } on DioException {
+      if (!_disposed && revision == _revision) {
+        message =
+            'تعذر فتح الدعوة. تأكد من الرابط والحساب المدعو أو حاول مجددًا.';
+        notifyListeners();
+      }
+    }
+  }
+
+  bool get hasInvitationLink =>
+      invitationCode != null &&
+      (_invitationExpiresAt?.isAfter(DateTime.now()) ?? false);
+
+  void clearInvitationCode() {
+    _invitationExpiry?.cancel();
+    invitationCode = null;
+    _invitationExpiresAt = null;
+    if (!_disposed) notifyListeners();
+  }
+
+  Future<void> reloadAfterInvitation() => _action(() async {
+        if (ready) await _clearTenant();
+        await _loadStores();
+      });
 
   Future<void> acceptStoreInvitation(String id, String secret,
       {required bool existingAccount,
@@ -279,6 +355,23 @@ class PlatformSession extends ChangeNotifier {
 
   Future<void> requestAccountRecovery(String email) async {
     await _central('POST', 'auth/recovery/request', data: {'email': email});
+  }
+
+  Future<String> startOrganizationRegistration(
+      Map<String, String> details) async {
+    final result = await _central(
+      'POST',
+      'auth/organization-registration/start',
+      data: details,
+    );
+    return result['registration_id'] as String;
+  }
+
+  Future<void> verifyOrganizationRegistration(String id, String code) async {
+    await _central('POST', 'auth/organization-registration/verify', data: {
+      'registration_id': id,
+      'code': code,
+    });
   }
 
   Future<void> resetAccountPassword({
@@ -574,9 +667,13 @@ class PlatformSession extends ChangeNotifier {
     PlatformRuntime.rememberLogin = false;
     stores = [];
     ownedOrganizations = [];
+    _storeInvitationExpiresAt = null;
+    _storeInvitationExpiry?.cancel();
+    _pendingInvitation = null;
     selected = null;
     stage = PlatformStage.signedOut;
     message = '';
+    clearInvitationCode();
     await storage.clear();
     notifyListeners();
     try {
@@ -724,6 +821,8 @@ class PlatformSession extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _expiry?.cancel();
+    _invitationExpiry?.cancel();
+    _storeInvitationExpiry?.cancel();
     PlatformRuntime.invalidate();
     tenant?.close(force: true);
     identity.close(force: true);

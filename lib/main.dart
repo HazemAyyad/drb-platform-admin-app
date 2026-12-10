@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:app_links/app_links.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:get_storage/get_storage.dart';
@@ -50,6 +51,9 @@ void main(List<String> args) async {
             write: (key, value) => brandingBox.write(key, value)),
         resetLocalState: LegacySessionBridge.reset,
         prepareLocalSession: LegacySessionBridge.prepare);
+    if (!kIsWeb && (Platform.isAndroid || Platform.isIOS)) {
+      AppLinks().uriLinkStream.listen(session.receiveInvitationLink);
+    }
     runApp(PlatformAdminApp(session: session));
     Future<void>(() async {
       if (kIsWeb || !Platform.isAndroid) return;
@@ -76,7 +80,7 @@ void main(List<String> args) async {
         /* Firebase cannot block login; no legacy project fallback. */
       }
     });
-    // Keep the original Doctor Bike splash visible before resolving identity.
+    // Keep the platform splash visible while resolving identity.
     await Future<void>.delayed(const Duration(milliseconds: 800));
     await session.restore();
   } on FormatException catch (error) {

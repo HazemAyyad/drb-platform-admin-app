@@ -6,20 +6,23 @@ import '../../../../core/utils/assets_manger.dart';
 import '../controller/splash_controller.dart';
 
 class SplashScreen extends GetView<SplashController> {
-  const SplashScreen({Key? key}) : super(key: key);
+  const SplashScreen({super.key, this.logo});
+
+  final Widget? logo;
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       body: Center(
-        child: Image.asset(
-          ThemeService.isDark.value
-              ? AssetsManager.darkLogo
-              : AssetsManager.whiteLogo,
-          height: double.infinity,
-          width: double.infinity,
-          fit: BoxFit.contain,
-        ),
+        child: logo ??
+            Image.asset(
+              ThemeService.isDark.value
+                  ? AssetsManager.darkLogo
+                  : AssetsManager.whiteLogo,
+              height: double.infinity,
+              width: double.infinity,
+              fit: BoxFit.contain,
+            ),
       ),
     );
   }

@@ -56,6 +56,7 @@ class PlatformFixture {
   Completer<void>? holdRenewal;
   int storeSeconds = 3600;
   DateTime? supportExpires;
+  DateTime? storeInvitationExpires;
   Completer<void>? hold;
   String current = 'a';
   final storage = MemorySessionStore();
@@ -105,6 +106,8 @@ class PlatformFixture {
       };
     if (path == '/api/platform/stores')
       return {
+        'store_invitation_expires_at':
+            storeInvitationExpires?.toIso8601String(),
         'stores': [
           {
             'id': 'a',
