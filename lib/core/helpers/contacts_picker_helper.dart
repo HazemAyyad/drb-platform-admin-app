@@ -28,7 +28,9 @@ Future<List<PickedContactData>?> pickContactsFromDevice(
   BuildContext context, {
   bool allowMultiple = true,
 }) async {
-  if (!await FlutterContacts.requestPermission(readonly: true)) {
+  final permission = await FlutterContacts.permissions.request(PermissionType.read);
+  if (permission != PermissionStatus.granted &&
+      permission != PermissionStatus.limited) {
     AppFailureNotice.show(
       title: 'error'.tr,
       message: 'contactsPermissionRequired'.tr,
@@ -53,14 +55,13 @@ Future<List<PickedContactData>?> pickContactsFromDevice(
         builder: (context, setState) {
           if (!didStartLoadingContacts) {
             didStartLoadingContacts = true;
-            FlutterContacts.getContacts(
-              withProperties: true,
-              withPhoto: false,
+            FlutterContacts.getAll(
+              properties: {ContactProperty.phone},
             ).then((loadedContacts) {
               loadedContacts.sort(
-                (a, b) => a.displayName
+                (a, b) => (a.displayName ?? '')
                     .toLowerCase()
-                    .compareTo(b.displayName.toLowerCase()),
+                    .compareTo((b.displayName ?? '').toLowerCase()),
               );
               if (context.mounted) {
                 setState(() {
@@ -90,7 +91,7 @@ Future<List<PickedContactData>?> pickContactsFromDevice(
               for (var i = 0; i < contacts.length; i++) {
                 final contact = contacts[i];
                 final phone = _bestPhone(contact.phones);
-                final name = contact.displayName.toLowerCase();
+                final name = (contact.displayName ?? '').toLowerCase();
                 if (query.isEmpty ||
                     name.contains(query) ||
                     phone.toLowerCase().contains(query)) {
@@ -170,7 +171,7 @@ Future<List<PickedContactData>?> pickContactsFromDevice(
                                       final phone = _bestPhone(c.phones);
                                       if (phone.isEmpty) continue;
                                       result.add(PickedContactData(
-                                        name: c.displayName,
+                                        name: (c.displayName ?? ''),
                                         phone: phone,
                                       ));
                                     }
@@ -244,7 +245,7 @@ Future<List<PickedContactData>?> pickContactsFromDevice(
                                                 }
                                               });
                                             },
-                                      title: Text(c.displayName),
+                                      title: Text((c.displayName ?? '')),
                                       subtitle: Text(
                                         phone.isEmpty
                                             ? 'noPhoneNumber'.tr
@@ -259,7 +260,7 @@ Future<List<PickedContactData>?> pickContactsFromDevice(
                                                   : () {
                                                       Navigator.pop(ctx, [
                                                         PickedContactData(
-                                                          name: c.displayName,
+                                                          name: (c.displayName ?? ''),
                                                           phone: phone,
                                                         ),
                                                       ]);

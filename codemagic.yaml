@@ -21,10 +21,10 @@ workflows:
         script: test "$CM_BRANCH" = main
       - name: Resolve Flutter packages
         script: flutter pub get --enforce-lockfile
-      - name: Resolve Firebase iOS dependencies
+      - name: Resolve Firebase and contacts iOS dependencies
         script: |
           cd ios
-          pod update Firebase cloud_firestore firebase_core firebase_messaging
+          pod update Firebase cloud_firestore firebase_core firebase_messaging flutter_contacts
       - name: Apply App Store signing profile
         script: xcode-project use-profiles
       - name: Build DRB for TestFlight
