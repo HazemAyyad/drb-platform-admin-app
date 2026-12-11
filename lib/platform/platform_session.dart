@@ -199,7 +199,7 @@ class PlatformSession extends ChangeNotifier {
         final me = await _central('GET', 'me');
         PlatformRuntime.rememberLogin = me['remember'] == true;
         account = Map<String, dynamic>.from(me['user'] as Map);
-        await _loadStores(autoSelect: true);
+        await _loadStores(autoSelect: true, restoreLast: true);
         await _checkPendingInvitation();
       });
 
@@ -230,7 +230,8 @@ class PlatformSession extends ChangeNotifier {
       });
 
   Future<void> reloadStores() => _action(() => _loadStores());
-  Future<void> _loadStores({bool autoSelect = false}) async {
+  Future<void> _loadStores(
+      {bool autoSelect = false, bool restoreLast = false}) async {
     // A cold offline restore may retain only the central token. Recover the
     // central identity before allowing a store selection once connectivity returns.
     if (account == null) {
@@ -255,6 +256,21 @@ class PlatformSession extends ChangeNotifier {
     }
     stage = PlatformStage.stores;
     branding = null; // The central picker has no selected store identity.
+    if (restoreLast && !hasStoreInvitation && _pendingInvitation == null) {
+      final history = stores.where((s) => s.lastEnteredAt != null).toList()
+        ..sort((a, b) => b.lastEnteredAt!.compareTo(a.lastEnteredAt!));
+      if (history.isNotEmpty) {
+        final last = history.first;
+        // Leave the choice to the user if the latest entry is ambiguous or blocked.
+        if (last.available &&
+            last.role != 'support' &&
+            (history.length == 1 ||
+                last.lastEnteredAt != history[1].lastEnteredAt)) {
+          await _enter(last);
+        }
+        return;
+      }
+    }
     if (autoSelect &&
         ownedOrganizations.isEmpty &&
         !hasStoreInvitation &&

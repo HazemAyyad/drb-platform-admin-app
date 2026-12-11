@@ -327,6 +327,30 @@ void main() {
     expect(PlatformRuntime.canSwitchStore, isFalse);
   });
 
+  test('restore opens the most recent shop even for organization owners',
+      () async {
+    f.organizationStoreDetails['parent'] = {};
+    f.lastEntries['a'] = '2026-12-01T10:00:00Z';
+    f.lastEntries['b'] = '2026-12-02T10:00:00Z';
+    await f.login();
+    expect(f.session.stage, PlatformStage.stores);
+    await f.session.restore();
+    expect(f.session.ready, isTrue);
+    expect(f.session.selected?.id, 'b');
+    await f.session.chooseAnother();
+    expect(f.session.stage, PlatformStage.stores);
+  });
+
+  test('restore never substitutes an older shop for a blocked one', () async {
+    f.suspended = true;
+    f.lastEntries['a'] = '2026-12-02T10:00:00Z';
+    f.lastEntries['b'] = '2026-12-01T10:00:00Z';
+    await f.login();
+    await f.session.restore();
+    expect(f.session.stage, PlatformStage.stores);
+    expect(f.requests.any((r) => r.uri.path.endsWith('/switch')), isFalse);
+  });
+
   test('remembered single-store account restores directly into its shop',
       () async {
     f.oneStore = true;
