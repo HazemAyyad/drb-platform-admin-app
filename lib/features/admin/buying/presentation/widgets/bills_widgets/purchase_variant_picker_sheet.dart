@@ -74,6 +74,15 @@ class _PurchaseVariantPickerSheet extends StatefulWidget {
 class _PurchaseVariantPickerSheetState
     extends State<_PurchaseVariantPickerSheet> {
   final _scrollController = ScrollController();
+  bool _closing = false;
+  bool _addingVariant = false;
+
+  void _close([List<PurchaseVariantSelection>? result]) {
+    if (_closing || ModalRoute.of(context)?.isCurrent != true) return;
+    _closing = true;
+    Navigator.of(context).pop(result);
+  }
+
   late final List<_VariantDraft> drafts = [
     for (final size in widget.product.sizes)
       for (final variant in size.colorSizes)
@@ -93,53 +102,59 @@ class _PurchaseVariantPickerSheetState
   }
 
   Future<void> _addVariant() async {
-    final option = await showDialog<PurchaseVariantOption>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => PurchaseVariantCreateDialog(
-        sizes: {
-          ...widget.product.sizes.map((size) => size.size),
-          ...drafts.map((draft) => draft.size.size),
-        }.toList(),
-        defaultRetailPrice: widget.product.unitPrice,
-        onCreate: widget.onCreate,
-      ),
-    );
-    if (!mounted || option == null) return;
-    var added = false;
-    setState(() {
-      final existing =
-          drafts.where((draft) => draft.variant.id == option.variant.id);
-      if (existing.isNotEmpty) {
-        existing.first.selected = true;
-      } else {
-        added = true;
-        PurchaseCartItemModel? initial;
-        if (drafts.isEmpty) {
-          for (final item in widget.initialItems) {
-            if (item.sizeColorId == null) {
-              initial = item;
-              break;
+    if (_closing || _addingVariant) return;
+    _addingVariant = true;
+    try {
+      final option = await showDialog<PurchaseVariantOption>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => PurchaseVariantCreateDialog(
+          sizes: {
+            ...widget.product.sizes.map((size) => size.size),
+            ...drafts.map((draft) => draft.size.size),
+          }.toList(),
+          defaultRetailPrice: widget.product.unitPrice,
+          onCreate: widget.onCreate,
+        ),
+      );
+      if (!mounted || option == null) return;
+      var added = false;
+      setState(() {
+        final existing =
+            drafts.where((draft) => draft.variant.id == option.variant.id);
+        if (existing.isNotEmpty) {
+          existing.first.selected = true;
+        } else {
+          added = true;
+          PurchaseCartItemModel? initial;
+          if (drafts.isEmpty) {
+            for (final item in widget.initialItems) {
+              if (item.sizeColorId == null) {
+                initial = item;
+                break;
+              }
             }
           }
+          drafts.add(_VariantDraft(
+            size: option.size,
+            variant: option.variant,
+            defaultPrice: widget.product.purchaseCost,
+            initial: initial,
+          )..selected = true);
         }
-        drafts.add(_VariantDraft(
-          size: option.size,
-          variant: option.variant,
-          defaultPrice: widget.product.purchaseCost,
-          initial: initial,
-        )..selected = true);
-      }
-    });
-    if (added) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || !_scrollController.hasClients) return;
-        _scrollController.animateTo(
-          _scrollController.position.maxScrollExtent,
-          duration: const Duration(milliseconds: 250),
-          curve: Curves.easeOut,
-        );
       });
+      if (added) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || !_scrollController.hasClients) return;
+          _scrollController.animateTo(
+            _scrollController.position.maxScrollExtent,
+            duration: const Duration(milliseconds: 250),
+            curve: Curves.easeOut,
+          );
+        });
+      }
+    } finally {
+      _addingVariant = false;
     }
   }
 
@@ -153,6 +168,7 @@ class _PurchaseVariantPickerSheetState
   }
 
   void _confirm() {
+    if (_closing || ModalRoute.of(context)?.isCurrent != true) return;
     final selected = drafts.where((draft) => draft.selected).toList();
     for (final draft in selected) {
       final quantity = num.tryParse(draft.quantityController.text.trim()) ?? 0;
@@ -166,8 +182,7 @@ class _PurchaseVariantPickerSheetState
         return;
       }
     }
-    Navigator.pop(
-      context,
+    _close(
       selected
           .map(
             (draft) => PurchaseVariantSelection(
@@ -221,7 +236,7 @@ class _PurchaseVariantPickerSheetState
                     ),
                   ),
                   IconButton(
-                    onPressed: () => Navigator.pop(context),
+                    onPressed: _close,
                     icon: const Icon(Icons.close),
                   ),
                 ],

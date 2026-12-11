@@ -110,6 +110,45 @@ void main() {
     });
   }
 
+  testWidgets('session renewal preserves open editor and variant dialog',
+      (tester) async {
+    Get.testMode = true;
+    final fixture = PlatformFixture();
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    final draft = TextEditingController(text: 'unsaved product');
+    try {
+      await tester.runAsync(() => fixture.login());
+      await tester.runAsync(() => fixture.enter('a'));
+      await tester.pumpWidget(sessionHost(fixture));
+      await tester.pumpAndSettle();
+      Get.to(() => Scaffold(body: TextField(controller: draft)));
+      await tester.pumpAndSettle();
+      final navigator = Get.key.currentState;
+      Get.dialog(const AlertDialog(title: Text('Variant selection')));
+      await tester.pumpAndSettle();
+      await tester.runAsync(() => fixture.session.refreshAccess());
+      await tester.pumpAndSettle();
+      expect(Get.key.currentState, same(navigator));
+      expect(find.text('Variant selection'), findsOneWidget);
+      Get.back();
+      await tester.pumpAndSettle();
+      expect(find.text('unsaved product'), findsOneWidget);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 280);
+      await tester.pumpAndSettle();
+      expect(Get.key.currentState, same(navigator));
+      expect(find.text('unsaved product'), findsOneWidget);
+    } finally {
+      await tester.pumpWidget(const SizedBox());
+      draft.dispose();
+      fixture.dispose();
+      Get.reset();
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+      tester.view.resetViewInsets();
+    }
+  });
+
   testWidgets('store picker shows each logo and personal entry time',
       (tester) async {
     Get.testMode = true;

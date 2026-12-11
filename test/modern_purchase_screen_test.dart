@@ -33,6 +33,51 @@ void main() {
   tearDown(Get.reset);
 
   group('Modern purchase creation screen', () {
+    testWidgets('repeated variant confirmation keeps the purchase screen open',
+        (tester) async {
+      final product = _product('1', 'بطارية دراجة').copyWith(
+        hasVariants: true,
+        sizes: const [
+          ProductSizeVariant(id: '10', size: 'M', colorSizes: [
+            ProductColorVariant(
+                id: '20',
+                sizeId: '10',
+                colorAr: 'أحمر',
+                stock: 5,
+                normailPrice: 30),
+          ])
+        ],
+      );
+      final controller = _putController(productsLoader: () async => [product]);
+      await tester.pumpWidget(ScreenUtilInit(
+        designSize: const Size(360, 690),
+        builder: (_, __) => GetMaterialApp(
+            home: Builder(
+                builder: (context) => Scaffold(
+                    body: TextButton(
+                        onPressed: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                                builder: (_) => const AddNewBillScreen())),
+                        child: const Text('open purchase'))))),
+      ));
+      await tester.tap(find.text('open purchase'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('بطارية دراجة'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(Checkbox).first);
+      await tester.pump();
+      final confirm = tester
+          .widget<FilledButton>(
+              find.widgetWithText(FilledButton, 'تأكيد الاختيار (1)'))
+          .onPressed!;
+      confirm();
+      confirm();
+      await tester.pumpAndSettle();
+      expect(find.byType(AddNewBillScreen), findsOneWidget);
+      expect(controller.purchaseCart.single.sizeColorId, '20');
+      expect(tester.takeException(), isNull);
+    });
+
     for (final hasVariants in [false, true]) {
       testWidgets(
           'long press opens variants without toggling product (variants: $hasVariants)',

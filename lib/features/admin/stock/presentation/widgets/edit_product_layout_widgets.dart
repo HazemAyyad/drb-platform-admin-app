@@ -1146,7 +1146,7 @@ class EditProductSaveBar extends StatelessWidget {
         text: controller.editingProductId.value == null
             ? 'addProduct'
             : 'editProduct',
-        onPressed: controller.submitProduct,
+        onPressed: () => controller.submitProduct(context: context),
         isLoading: controller.isSubmittingProduct,
       ),
     );

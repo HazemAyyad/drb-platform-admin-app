@@ -30,7 +30,7 @@ import 'sales_policy_screen.dart';
 
 /// Adds platform identity around the existing Doctor Bike UI; the original
 /// login, theme, dashboard, bottom navigation and business pages are reused.
-class PlatformAdminApp extends StatelessWidget {
+class PlatformAdminApp extends StatefulWidget {
   const PlatformAdminApp(
       {super.key,
       required this.session,
@@ -38,11 +38,31 @@ class PlatformAdminApp extends StatelessWidget {
       this.loginBuilder});
   final PlatformSession session;
   final WidgetBuilder? workspaceBuilder, loginBuilder;
+
+  @override
+  State<PlatformAdminApp> createState() => _PlatformAdminAppState();
+}
+
+class _PlatformAdminAppState extends State<PlatformAdminApp> {
+  PlatformSession get session => widget.session;
+  WidgetBuilder? get workspaceBuilder => widget.workspaceBuilder;
+  WidgetBuilder? get loginBuilder => widget.loginBuilder;
+  String? _navigatorScope;
+  PlatformSession? _navigatorSession;
+  GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
+
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
       animation: session,
       builder: (_, __) {
         final key = '${PlatformRuntime.epoch}-${session.stage.name}';
+        // Preserve navigation during renewal and keyboard/metrics rebuilds.
+        // A new shop or access stage still receives an isolated route stack.
+        if (_navigatorScope != key || !identical(_navigatorSession, session)) {
+          _navigatorScope = key;
+          _navigatorSession = session;
+          _navigatorKey = GlobalKey<NavigatorState>();
+        }
         PlatformRuntime.onEditBranding = () async {
           if (session.ready && PlatformRuntime.canEditBranding) {
             await Get.to(() => BrandingEditor(session: session));
@@ -69,7 +89,7 @@ class PlatformAdminApp extends StatelessWidget {
                 : FontSizeResolvers.width,
             builder: (_, __) => GetMaterialApp(
                   key: ValueKey(key),
-                  navigatorKey: GlobalObjectKey<NavigatorState>('retail-$key'),
+                  navigatorKey: _navigatorKey,
                   title: 'DRB',
                   debugShowCheckedModeBanner: false,
                   locale: Locale(
@@ -445,7 +465,9 @@ class _StoreGateState extends State<_StoreGate> {
     if (_loadingOrganizations || widget.session.busy) return;
     await widget.session.reloadStores();
     if (mounted)
-      setState(() => _organizationDetails = _loadOrganizationDetails());
+      setState(() {
+        _organizationDetails = _loadOrganizationDetails();
+      });
   }
 
   Future<void> _openOrganization(Map<String, dynamic> organization) async {

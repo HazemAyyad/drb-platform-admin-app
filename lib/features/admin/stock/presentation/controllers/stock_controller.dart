@@ -3462,8 +3462,11 @@ class StockController extends GetxController with GetTickerProviderStateMixin {
     return form;
   }
 
-  Future<void> submitProduct() async {
-    if (purchaseProductCreationMode.value) {
+  Future<void> submitProduct({BuildContext? context}) async {
+    if (isSubmittingProduct.value) return;
+    final purchaseFlow = purchaseProductCreationMode.value;
+    final editorRoute = context == null ? null : ModalRoute.of(context);
+    if (purchaseFlow) {
       addOpeningStock.value = false;
       openingQuantityController.clear();
       openingUnitCostController.clear();
@@ -3483,7 +3486,7 @@ class StockController extends GetxController with GetTickerProviderStateMixin {
       return;
     }
     final mid = selectedMainCategoryId.value?.trim();
-    if (!purchaseProductCreationMode.value && (mid == null || mid.isEmpty)) {
+    if (!purchaseFlow && (mid == null || mid.isEmpty)) {
       AppFailureNotice.show(
         title: 'error'.tr,
         message: 'mainCategoryRequired'.tr,
@@ -3544,7 +3547,7 @@ class StockController extends GetxController with GetTickerProviderStateMixin {
         buf.writeln(mediaExtra.toString());
       }
 
-      if (!purchaseProductCreationMode.value) {
+      if (!purchaseFlow) {
         allProducts.clear();
         allClearances.clear();
         allCombinations.clear();
@@ -3559,7 +3562,7 @@ class StockController extends GetxController with GetTickerProviderStateMixin {
 
       update();
 
-      if (!wasEdit && purchaseProductCreationMode.value) {
+      if (!wasEdit && purchaseFlow) {
         purchaseCreationResult = <String, dynamic>{
           'product_id': result['product_id']?.toString(),
           'message': buf.toString().trim(),
@@ -3575,7 +3578,7 @@ class StockController extends GetxController with GetTickerProviderStateMixin {
       }
 
       final createMessage = buf.toString().trim();
-      if (!purchaseProductCreationMode.value) {
+      if (!purchaseFlow) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           showSweetSuccessDialog(
             title: 'success'.tr,
@@ -3605,7 +3608,14 @@ class StockController extends GetxController with GetTickerProviderStateMixin {
       update();
     }
     if (purchaseCreationResult != null) {
-      Get.back(result: purchaseCreationResult);
+      // A late save response must never pop the purchase screen underneath.
+      if (context != null) {
+        if (context.mounted && editorRoute?.isCurrent == true) {
+          Navigator.of(context).pop(purchaseCreationResult);
+        }
+      } else if (Get.currentRoute == AppRoutes.EDITPRODUCTSCREEN) {
+        Get.back(result: purchaseCreationResult);
+      }
     }
   }
 
