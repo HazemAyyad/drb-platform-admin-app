@@ -1,5 +1,6 @@
 """Prepare private Tuya iOS inputs without printing credential values."""
 import base64
+import binascii
 import io
 import os
 from pathlib import Path
@@ -12,7 +13,12 @@ def prepare(root: Path, environment=os.environ):
     package = ios / 'ios_core_sdk'
     encoded = ''.join(environment.get(f'TUYA_IOS_SECURITY_{i}', '') for i in range(1, 9))
     if encoded:
-        archive = zipfile.ZipFile(io.BytesIO(base64.b64decode(encoded, validate=True)))
+        try:
+            decoded = base64.b64decode(encoded, validate=True)
+        except binascii.Error:
+            lengths = [len(environment.get(f'TUYA_IOS_SECURITY_{i}', '')) for i in range(1, 9)]
+            raise ValueError(f'Invalid security package encoding; chunk lengths: {lengths}') from None
+        archive = zipfile.ZipFile(io.BytesIO(decoded))
         for member in archive.infolist():
             target = (package / member.filename).resolve()
             if not target.is_relative_to(package.resolve()) or (member.external_attr >> 16) & 0o170000 == 0o120000:
@@ -37,5 +43,6 @@ if __name__ == '__main__':
         prepare(Path(__file__).resolve().parents[1])
         print('Private Tuya iOS inputs prepared')
     except Exception as error:
-        print(f'Tuya iOS preparation failed ({type(error).__name__}); check private SDK and credential variables')
+        message = str(error) if isinstance(error, ValueError) else type(error).__name__
+        print(f'Tuya iOS preparation failed: {message}')
         raise SystemExit(1)
