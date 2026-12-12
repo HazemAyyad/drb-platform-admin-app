@@ -80,7 +80,7 @@ class PlatformSession extends ChangeNotifier {
       'installation_id': installation,
       'token': token,
       'application_id': applicationId,
-      'platform': 'android',
+      'platform': defaultTargetPlatform == TargetPlatform.iOS ? 'ios' : 'android',
     });
     final body = response.data;
     if (!PlatformRuntime.valid(captured) ||

@@ -60,7 +60,7 @@ void main(List<String> args) async {
     runApp(PlatformAdminApp(session: session));
     AppUpdateService.instance.checkForUpdate();
     Future<void>(() async {
-      if (kIsWeb || !Platform.isAndroid) return;
+      if (kIsWeb || !(Platform.isAndroid || Platform.isIOS)) return;
       try {
         final config = await PlatformPushConfig.load();
         if (config == null) return;

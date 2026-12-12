@@ -83,3 +83,6 @@ build/
 # Local phase 6 reports and test artifacts
 .phase6/
 .phase7/
+# Private Tuya SDK security package and local credentials.
+ios/ios_core_sdk/
+ios/Flutter/TuyaSecrets.xcconfig

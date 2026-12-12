@@ -2,6 +2,16 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>TuyaAppKey</key>
+	<string>$(TUYA_IOS_APP_KEY)</string>
+	<key>TuyaAppSecret</key>
+	<string>$(TUYA_IOS_APP_SECRET)</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>يستخدم DRB الشبكة المحلية للاتصال بالأجهزة الذكية المصرح لك بالوصول إليها.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>remote-notification</string>
+	</array>
 	<key>FlutterDeepLinkingEnabled</key>
 	<false/>
 	<key>CFBundleURLTypes</key>

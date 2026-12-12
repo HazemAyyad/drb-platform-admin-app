@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/services.dart';
@@ -29,7 +30,9 @@ class PlatformPushConfig {
   static Future<PlatformPushConfig?> load() async {
     String raw;
     try {
-      raw = await rootBundle.loadString('assets/store_build/push.json');
+      raw = await rootBundle.loadString(Platform.isIOS
+          ? 'assets/store_build/push_ios.json'
+          : 'assets/store_build/push.json');
     } on FlutterError {
       return null;
     }
@@ -64,6 +67,11 @@ Future<FlutterLocalNotificationsPlugin> _localNotifications() async {
   await plugin.initialize(
     const InitializationSettings(
       android: AndroidInitializationSettings('@drawable/ic_notification'),
+      iOS: DarwinInitializationSettings(
+        requestAlertPermission: false,
+        requestBadgePermission: false,
+        requestSoundPermission: false,
+      ),
     ),
   );
   await plugin
@@ -107,7 +115,10 @@ Future<void> _show(
     id.hashCode & 0x7fffffff,
     message.data['title'],
     message.data['body'],
-    NotificationDetails(android: PushPresentation.android(message.data)),
+    NotificationDetails(
+      android: PushPresentation.android(message.data),
+      iOS: const DarwinNotificationDetails(),
+    ),
   );
 }
 
@@ -200,6 +211,14 @@ class PlatformPush {
       final permission = await FirebaseMessaging.instance.requestPermission();
       if (permission.authorizationStatus == AuthorizationStatus.denied) {
         return;
+      }
+      if (Platform.isIOS) {
+        for (var attempt = 0; attempt < 10; attempt++) {
+          if (revision != _revision || _disposed) return;
+          if (await FirebaseMessaging.instance.getAPNSToken() != null) break;
+          await Future<void>.delayed(const Duration(seconds: 1));
+        }
+        if (await FirebaseMessaging.instance.getAPNSToken() == null) return;
       }
       final token = await FirebaseMessaging.instance.getToken();
       if (token == null || revision != _revision || _disposed) return;

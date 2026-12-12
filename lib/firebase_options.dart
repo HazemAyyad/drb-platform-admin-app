@@ -56,11 +56,11 @@ class DefaultFirebaseOptions {
 
   static const FirebaseOptions ios = FirebaseOptions(
     apiKey: 'AIzaSyAIr6ktDTLxIqc6YAvYooHjmct92Qy3Bas',
-    appId: '1:421141044410:ios:e0a5a255c27fa5a0747683',
+    appId: '1:421141044410:ios:2ff651e896aa1728747683',
     messagingSenderId: '421141044410',
     projectId: 'doctor-bike-platform',
     storageBucket: 'doctor-bike-platform.firebasestorage.app',
-    iosBundleId: 'com.retailplatform.admin',
+    iosBundleId: 'com.application.doctorbike',
   );
 
   static const FirebaseOptions windows = FirebaseOptions(

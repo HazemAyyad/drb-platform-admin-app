@@ -6,26 +6,30 @@ workflows:
     integrations:
       app_store_connect: DRB
     environment:
+      groups:
+        - drb_tuya_ios
       flutter: 3.47.7
       xcode: latest
       cocoapods: default
       ios_signing:
         distribution_type: app_store
-        bundle_identifier: com.retailplatform.admin
+        bundle_identifier: com.application.doctorbike
       vars:
         RETAIL_PLATFORM_URL: https://retail-platform.dr-bike.shop/
         DRB_IOS_VERSION: '1.0.1'
-        DRB_APPLE_ID: '6845110921'
+        DRB_APPLE_ID: '6783495757'
     scripts:
       - name: Verify the release branch
         script: test "$CM_BRANCH" = main
+      - name: Prepare private Tuya iOS SDK
+        script: python3 tool/prepare_ios_tuya.py
       - name: Resolve Flutter packages
         script: flutter pub get --enforce-lockfile
       - name: Resolve Firebase and contacts iOS dependencies
         script: |
           cd ios
           # CocoaPods installs new Podfile dependencies during a targeted update.
-          pod update Firebase cloud_firestore firebase_core firebase_messaging
+          pod update Firebase cloud_firestore firebase_core firebase_messaging ThingSmartHomeKit ThingSmartCryption
       - name: Apply App Store signing profile
         script: xcode-project use-profiles
       - name: Build DRB for TestFlight
