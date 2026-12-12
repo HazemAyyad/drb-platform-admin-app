@@ -44,7 +44,7 @@ android {
 
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.drbplatform.admin"
+        applicationId = "com.application.doctorbike"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = 24
@@ -54,8 +54,8 @@ android {
         ndk {
             abiFilters.addAll(listOf("armeabi-v7a", "arm64-v8a"))
         }
-        manifestPlaceholders["THING_SMART_APPKEY"] = ""
-        manifestPlaceholders["THING_SMART_SECRET"] = ""
+        manifestPlaceholders["THING_SMART_APPKEY"] = localProperties.getProperty("tuya.appKey", "")
+        manifestPlaceholders["THING_SMART_SECRET"] = localProperties.getProperty("tuya.appSecret", "")
     }
     signingConfigs {
         if (keystorePropertiesFile.exists()) create("release") {

@@ -48,7 +48,7 @@ class DefaultFirebaseOptions {
 
   static const FirebaseOptions android = FirebaseOptions(
     apiKey: 'AIzaSyB-iBAHwz_tAkIWI1UQyod6xTEH3-8Wa6k',
-    appId: '1:421141044410:android:9094f1a3e29030ee747683',
+    appId: '1:421141044410:android:3db1bd33267ddf22747683',
     messagingSenderId: '421141044410',
     projectId: 'doctor-bike-platform',
     storageBucket: 'doctor-bike-platform.firebasestorage.app',

@@ -26,6 +26,25 @@
     },
     {
       "client_info": {
+        "mobilesdk_app_id": "1:421141044410:android:3db1bd33267ddf22747683",
+        "android_client_info": {
+          "package_name": "com.application.doctorbike"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB-iBAHwz_tAkIWI1UQyod6xTEH3-8Wa6k"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
         "mobilesdk_app_id": "1:421141044410:android:48cd664d2b7c8bcc747683",
         "android_client_info": {
           "package_name": "com.drbike.app"
