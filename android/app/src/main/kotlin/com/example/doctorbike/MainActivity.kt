@@ -214,13 +214,21 @@ class MainActivity : FlutterFragmentActivity() {
                     "logout" -> {
                         stopSmartHomeActivator()
                         if (call.argument<Boolean>("clearWidgets") == true) SmartDeviceWidget.clearStore(applicationContext)
-                        if (!DoctorBikeApplication.tuyaInitialized) {
+                        if (!DoctorBikeApplication.tuyaInitialized || !ThingHomeSdk.getUserInstance().isLogin) {
                             result.success(true)
                         } else {
                             ThingHomeSdk.getUserInstance().logout(object : ILogoutCallback {
                                 override fun onSuccess() { result.success(true) }
                                 override fun onError(errorCode: String?, errorMsg: String?) {
-                                    result.error("tuya_logout_failed", "Unable to clear smart home session", null)
+                                    if (!ThingHomeSdk.getUserInstance().isLogin) {
+                                        result.success(true)
+                                    } else {
+                                        result.error(
+                                            "tuya_logout_failed",
+                                            "Unable to clear smart home session (${errorCode.orEmpty()}): ${errorMsg.orEmpty()}",
+                                            null,
+                                        )
+                                    }
                                 }
                             })
                         }
