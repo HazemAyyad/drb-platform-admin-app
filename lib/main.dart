@@ -84,8 +84,6 @@ void main(List<String> args) async {
         /* Firebase cannot block login; no legacy project fallback. */
       }
     });
-    // Keep the platform splash visible while resolving identity.
-    await Future<void>.delayed(const Duration(milliseconds: 800));
     await session.restore();
   } on FormatException catch (error) {
     runApp(MaterialApp(

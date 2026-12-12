@@ -6,6 +6,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:get_storage/get_storage.dart';
 import 'package:doctorbike/features/App_entr/splash/view/splash_screen.dart';
 import 'package:doctorbike/features/auth/presentation/login/views/login_screen.dart';
@@ -541,6 +542,57 @@ void main() {
     await tester.runAsync(fixture.session.reloadStores);
     await tester.pumpAndSettle();
     expect(find.text('قبول الدعوة'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    fixture.dispose();
+    PlatformRuntime.environment = null;
+    Get.reset();
+  });
+
+  testWidgets('multi-store restore goes from splash directly to workspace',
+      (tester) async {
+    Get.testMode = true;
+    final fixture = PlatformFixture();
+    fixture.storage.value = 'rps_fixture.secret';
+    PackageInfo.setMockInitialValues(
+        appName: 'DRB',
+        packageName: 'test.drb',
+        version: '2.4.6',
+        buildNumber: '87',
+        buildSignature: '');
+    fixture.lastEntries['b'] = '2026-12-02T10:00:00Z';
+    await tester.pumpWidget(sessionHost(fixture));
+    fixture.hold = Completer<void>();
+    late Future<void> restore;
+    await tester.runAsync(() async {
+      restore = fixture.session.restore();
+      for (var attempt = 0;
+          attempt < 100 &&
+              !fixture.requests.any((r) => r.uri.path == '/api/me');
+          attempt++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+    });
+    expect(fixture.session.stage, PlatformStage.restoring,
+        reason: fixture.session.message);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.byType(SplashScreen), findsOneWidget);
+    expect(find.text('Fixture login'), findsNothing);
+    expect(find.text('اختيار المحل'), findsNothing);
+    expect(find.text('جارٍ فتح المحل…'), findsNothing);
+    fixture.hold!.complete();
+    final version = find.text('v2.4.6  •  Build 87');
+    expect(version, findsOneWidget);
+    final splash = tester.getRect(find.byType(SplashScreen));
+    expect(tester.getCenter(version).dx, closeTo(splash.center.dx, 1));
+    expect(tester.getCenter(version).dy, greaterThan(splash.bottom - 60));
+    await tester.runAsync(() => restore);
+    fixture.hold = null;
+    await tester.pumpAndSettle();
+    expect(fixture.session.ready, isTrue);
+    expect(fixture.session.selected?.id, 'b');
+    expect(find.byType(SplashScreen), findsNothing);
+    expect(find.text('اختيار المحل'), findsNothing);
     await tester.pumpWidget(const SizedBox());
     fixture.dispose();
     PlatformRuntime.environment = null;

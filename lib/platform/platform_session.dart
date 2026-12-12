@@ -280,7 +280,7 @@ class PlatformSession extends ChangeNotifier {
             last.role != 'support' &&
             (history.length == 1 ||
                 last.lastEnteredAt != history[1].lastEnteredAt)) {
-          await _enter(last);
+          await _enter(last, restoring: true);
         }
         return;
       }
@@ -290,7 +290,7 @@ class PlatformSession extends ChangeNotifier {
         !hasStoreInvitation &&
         stores.length == 1 &&
         stores.single.available) {
-      await _enter(stores.single);
+      await _enter(stores.single, restoring: restoreLast);
     }
   }
 
@@ -428,13 +428,13 @@ class PlatformSession extends ChangeNotifier {
   }
 
   Future<void> enter(StoreChoice store) => _action(() => _enter(store));
-  Future<void> _enter(StoreChoice store) async {
+  Future<void> _enter(StoreChoice store, {bool restoring = false}) async {
     if (!store.available) {
       message = store.stateLabel;
       stage = PlatformStage.stores;
       return;
     }
-    stage = PlatformStage.changing;
+    stage = restoring ? PlatformStage.restoring : PlatformStage.changing;
     await _clearTenant();
     selected = store;
     branding = brandingCache?.forStore(store.id);
