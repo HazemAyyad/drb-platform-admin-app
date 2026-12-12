@@ -12,6 +12,7 @@ def prepare(root: Path, environment=os.environ):
     ios = root / 'ios'
     package = ios / 'ios_core_sdk'
     encoded = ''.join(environment.get(f'TUYA_IOS_SECURITY_{i}', '') for i in range(1, 9))
+    encoded = re.sub(r'\s+', '', encoded)
     if encoded:
         try:
             decoded = base64.b64decode(encoded, validate=True)
