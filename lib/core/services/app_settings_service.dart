@@ -62,12 +62,6 @@ class AppSettingsService {
   final RxString inventoryCostingMethod = 'fifo'.obs;
   final RxString inventoryCostingMethodEffectiveFrom = ''.obs;
   final RxBool adminPendingClosingPromptEnabled = true.obs;
-  final RxMap<String, AppUpdatePlatformSettings> appUpdateSettings =
-      <String, AppUpdatePlatformSettings>{
-    'android': AppUpdatePlatformSettings.defaults('android'),
-    'ios': AppUpdatePlatformSettings.defaults('ios'),
-    'windows': AppUpdatePlatformSettings.defaults('windows'),
-  }.obs;
   bool _loaded = false;
 
   ApiConsumer? get _api =>
@@ -186,10 +180,6 @@ class AppSettingsService {
             shiplyEnabled.value = shiply['shiply_enabled'] == true;
             shiplyIsTestMode.value = shiply['shiply_is_test'] != false &&
                 (shiply['shiply_mode']?.toString() != 'live');
-          }
-          final appUpdate = settings['app_update'];
-          if (appUpdate is Map) {
-            _applyAppUpdateSettings(appUpdate);
           }
           final costing = settings['inventory_costing_method']?.toString();
           if (costing != null) {
@@ -376,59 +366,6 @@ class AppSettingsService {
     return false;
   }
 
-  Future<bool> updateAppUpdateSettings({
-    required AppUpdatePlatformSettings android,
-    required AppUpdatePlatformSettings ios,
-    required AppUpdatePlatformSettings windows,
-  }) async {
-    final api = _api;
-    if (api == null) return false;
-
-    try {
-      final response = await api.put(
-        EndPoints.appSettings,
-        data: {
-          'app_update': {
-            'admin': {
-              'android': android.toJson(),
-              'ios': ios.toJson(),
-              'windows': windows.toJson(),
-            },
-          },
-        },
-      );
-      final data = _responseData(response);
-      if (data is Map && data['status']?.toString() == 'success') {
-        final settings = data['settings'];
-        if (settings is Map && settings['app_update'] is Map) {
-          _applyAppUpdateSettings(settings['app_update'] as Map);
-        } else {
-          appUpdateSettings.assignAll({
-            'android': android,
-            'ios': ios,
-            'windows': windows,
-          });
-        }
-        return true;
-      }
-    } catch (_) {}
-    return false;
-  }
-
-  Future<AppVersionReport?> fetchAppVersionReport() async {
-    final api = _api;
-    if (api == null) return null;
-
-    try {
-      final response = await api.get(EndPoints.appVersionReport);
-      final data = _responseData(response);
-      if (data is Map && data['status']?.toString() == 'success') {
-        return AppVersionReport.fromJson(data);
-      }
-    } catch (_) {}
-    return null;
-  }
-
   Future<List<PasswordResetCodeReportRow>> fetchPasswordResetCodeReport({
     String status = 'all',
   }) async {
@@ -542,207 +479,9 @@ class AppSettingsService {
     return raw.trim() == 'moving_average' ? 'moving_average' : 'fifo';
   }
 
-  void _applyAppUpdateSettings(Map<dynamic, dynamic> raw) {
-    final admin = raw['admin'];
-    if (admin is! Map) return;
-
-    final next = <String, AppUpdatePlatformSettings>{};
-    for (final platform in const ['android', 'ios', 'windows']) {
-      final data = admin[platform];
-      next[platform] = data is Map
-          ? AppUpdatePlatformSettings.fromJson(platform, data)
-          : AppUpdatePlatformSettings.defaults(platform);
-    }
-    appUpdateSettings.assignAll(next);
-  }
-
   dynamic _responseData(dynamic response) {
     if (response is dio.Response) return response.data;
     return response;
-  }
-}
-
-class AppUpdatePlatformSettings {
-  AppUpdatePlatformSettings({
-    required this.platform,
-    required this.isActive,
-    required this.latestVersion,
-    required this.latestBuild,
-    required this.minimumBuild,
-    required this.forceUpdate,
-    required this.url,
-    required this.title,
-    required this.message,
-  });
-
-  final String platform;
-  final bool isActive;
-  final String latestVersion;
-  final int latestBuild;
-  final int minimumBuild;
-  final bool forceUpdate;
-  final String url;
-  final String title;
-  final String message;
-
-  factory AppUpdatePlatformSettings.defaults(String platform) {
-    return AppUpdatePlatformSettings(
-      platform: platform,
-      isActive: false,
-      latestVersion: '1.0.0',
-      latestBuild: 0,
-      minimumBuild: 0,
-      forceUpdate: false,
-      url: '',
-      title: 'تحديث جديد متاح',
-      message: 'يرجى تحديث التطبيق للحصول على آخر التحسينات.',
-    );
-  }
-
-  factory AppUpdatePlatformSettings.fromJson(
-    String platform,
-    Map<dynamic, dynamic> json,
-  ) {
-    return AppUpdatePlatformSettings(
-      platform: platform,
-      isActive: json['is_active'] == true,
-      latestVersion: json['latest_version']?.toString() ?? '1.0.0',
-      latestBuild: int.tryParse(json['latest_build']?.toString() ?? '') ?? 0,
-      minimumBuild: int.tryParse(json['minimum_build']?.toString() ?? '') ?? 0,
-      forceUpdate: json['force_update'] == true,
-      url: json['url']?.toString() ?? '',
-      title: json['title']?.toString() ?? 'تحديث جديد متاح',
-      message: json['message']?.toString() ??
-          'يرجى تحديث التطبيق للحصول على آخر التحسينات.',
-    );
-  }
-
-  Map<String, dynamic> toJson() => {
-        'is_active': isActive,
-        'latest_version': latestVersion,
-        'latest_build': latestBuild,
-        'minimum_build': minimumBuild,
-        'force_update': forceUpdate,
-        'url': url,
-        'title': title,
-        'message': message,
-      };
-
-  AppUpdatePlatformSettings copyWith({
-    bool? isActive,
-    String? latestVersion,
-    int? latestBuild,
-    int? minimumBuild,
-    bool? forceUpdate,
-    String? url,
-    String? title,
-    String? message,
-  }) {
-    return AppUpdatePlatformSettings(
-      platform: platform,
-      isActive: isActive ?? this.isActive,
-      latestVersion: latestVersion ?? this.latestVersion,
-      latestBuild: latestBuild ?? this.latestBuild,
-      minimumBuild: minimumBuild ?? this.minimumBuild,
-      forceUpdate: forceUpdate ?? this.forceUpdate,
-      url: url ?? this.url,
-      title: title ?? this.title,
-      message: message ?? this.message,
-    );
-  }
-}
-
-class AppVersionReport {
-  AppVersionReport({
-    required this.summary,
-    required this.devices,
-  });
-
-  final List<AppVersionSummaryRow> summary;
-  final List<AppVersionDeviceRow> devices;
-
-  factory AppVersionReport.fromJson(Map<dynamic, dynamic> json) {
-    final summaryRaw = json['summary'];
-    final devicesRaw = json['devices'];
-
-    return AppVersionReport(
-      summary: summaryRaw is List
-          ? summaryRaw
-              .whereType<Map>()
-              .map((row) => AppVersionSummaryRow.fromJson(row))
-              .toList()
-          : const [],
-      devices: devicesRaw is List
-          ? devicesRaw
-              .whereType<Map>()
-              .map((row) => AppVersionDeviceRow.fromJson(row))
-              .toList()
-          : const [],
-    );
-  }
-}
-
-class AppVersionSummaryRow {
-  AppVersionSummaryRow({
-    required this.platform,
-    required this.version,
-    required this.build,
-    required this.devicesCount,
-    required this.usersCount,
-    required this.lastSeenAt,
-  });
-
-  final String platform;
-  final String version;
-  final int build;
-  final int devicesCount;
-  final int usersCount;
-  final String lastSeenAt;
-
-  factory AppVersionSummaryRow.fromJson(Map<dynamic, dynamic> json) {
-    return AppVersionSummaryRow(
-      platform: json['platform']?.toString() ?? '',
-      version: json['version']?.toString() ?? '',
-      build: int.tryParse(json['build']?.toString() ?? '') ?? 0,
-      devicesCount: int.tryParse(json['devices_count']?.toString() ?? '') ?? 0,
-      usersCount: int.tryParse(json['users_count']?.toString() ?? '') ?? 0,
-      lastSeenAt: json['last_seen_at']?.toString() ?? '',
-    );
-  }
-}
-
-class AppVersionDeviceRow {
-  AppVersionDeviceRow({
-    required this.userName,
-    required this.userEmail,
-    required this.userType,
-    required this.platform,
-    required this.deviceName,
-    required this.version,
-    required this.build,
-    required this.lastSeenAt,
-  });
-
-  final String userName;
-  final String userEmail;
-  final String userType;
-  final String platform;
-  final String deviceName;
-  final String version;
-  final int build;
-  final String lastSeenAt;
-
-  factory AppVersionDeviceRow.fromJson(Map<dynamic, dynamic> json) {
-    return AppVersionDeviceRow(
-      userName: json['user_name']?.toString() ?? '',
-      userEmail: json['user_email']?.toString() ?? '',
-      userType: json['user_type']?.toString() ?? '',
-      platform: json['platform']?.toString() ?? '',
-      deviceName: json['device_name']?.toString() ?? '',
-      version: json['version']?.toString() ?? '',
-      build: int.tryParse(json['build']?.toString() ?? '') ?? 0,
-      lastSeenAt: json['last_seen_at']?.toString() ?? '',
-    );
   }
 }
 

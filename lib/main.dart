@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:get_storage/get_storage.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'core/services/app_update_service.dart';
+import 'core/services/app_version_tracking_service.dart';
 import 'platform/central_session_store.dart';
 import 'platform/legacy_session_bridge.dart';
 import 'platform/platform_admin_app.dart';
@@ -43,6 +45,7 @@ void main(List<String> args) async {
     await GetStorage.init('retail_branding');
     final brandingBox = GetStorage('retail_branding');
     final session = PlatformSession(
+        installedVersion: installedDrbVersion,
         environment: environment,
         storage: SecureCentralSessionStore(environment.storageKey),
         brandingCache: BrandingCache(
@@ -55,6 +58,7 @@ void main(List<String> args) async {
       AppLinks().uriLinkStream.listen(session.receiveInvitationLink);
     }
     runApp(PlatformAdminApp(session: session));
+    AppUpdateService.instance.checkForUpdate();
     Future<void>(() async {
       if (kIsWeb || !Platform.isAndroid) return;
       try {

@@ -95,6 +95,7 @@ class PlatformSession extends ChangeNotifier {
       {required this.environment,
       required this.storage,
       required this.resetLocalState,
+      this.installedVersion,
       this.prepareLocalSession,
       this.brandingCache,
       Dio? identityClient,
@@ -130,6 +131,19 @@ class PlatformSession extends ChangeNotifier {
   }
 
   final PlatformEnvironment environment;
+  final Future<Map<String, dynamic>?> Function()? installedVersion;
+
+  Future<void> _recordVersion(TenantLease lease) async {
+    try {
+      final info = await installedVersion?.call();
+      if (info == null || !PlatformRuntime.valid(lease) || _disposed) return;
+      await _central('POST', 'app-version',
+          data: {...info, 'store_id': lease.storeId});
+    } catch (_) {
+      // Version reporting must never interrupt entry into a shop.
+    }
+  }
+
   final CentralSessionStore storage;
   final Future<void> Function() resetLocalState;
   final Future<void> Function()? prepareLocalSession;
@@ -521,6 +535,9 @@ class PlatformSession extends ChangeNotifier {
     if (!PlatformRuntime.valid(lease)) return;
     stage = PlatformStage.active;
     _scheduleExpiry(lease);
+    if (lease.support == null && installedVersion != null) {
+      unawaited(_recordVersion(lease));
+    }
   }
 
   void _scheduleExpiry(TenantLease lease) {

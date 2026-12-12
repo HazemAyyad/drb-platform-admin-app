@@ -73,7 +73,6 @@ class AdminSectionPermissions {
     AppRoutes.ADMINACTIVTILOGSCREEN: 'manager',
     AppRoutes.APPDEVELOPMENT: 'app_development',
     AppRoutes.APPDEVELOPMENTTASK: 'app_development',
-    AppRoutes.APPVERSIONREPORTSCREEN: 'app_development',
     AppRoutes.ASSETDETAILSSCREEN: 'finance',
     AppRoutes.ASSETLOGSCREEN: 'finance',
     AppRoutes.ASSETSSCREEN: 'finance',

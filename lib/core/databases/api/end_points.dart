@@ -258,9 +258,6 @@ class EndPoints {
       'employee/impersonate/$employeeId';
 
   static const String appSettings = 'app/settings';
-  static const String appUpdateCheck = 'app/update-check';
-  static const String appVersionSeen = 'app/version-seen';
-  static const String appVersionReport = 'app/version-report';
   static const String databaseBackups = 'admin/database-backups';
   static String databaseBackupDownload(String filename) =>
       'admin/database-backups/${Uri.encodeComponent(filename)}/download';

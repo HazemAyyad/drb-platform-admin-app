@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:get/get.dart';
+import '../core/services/app_update_service.dart';
 import '../core/services/app_dependency_registry.dart';
 import '../core/services/languague_service.dart';
 import '../core/services/translations_service.dart';
@@ -174,7 +175,7 @@ class _PlatformAdminAppState extends State<PlatformAdminApp> {
                       .toList(),
                   builder: (context, child) {
                     ScreenUtilNew.init(context);
-                    return MediaQuery(
+                    return AppUpdateGate(child: MediaQuery(
                         data: MediaQuery.of(context).copyWith(
                             accessibleNavigation: true,
                             disableAnimations: true),
@@ -271,7 +272,7 @@ class _PlatformAdminAppState extends State<PlatformAdminApp> {
                                             ),
                                           ),
                                         ),
-                                    ])))));
+                                    ]))))));
                   },
                 ));
       });
