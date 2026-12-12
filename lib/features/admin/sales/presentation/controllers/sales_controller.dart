@@ -1,3 +1,4 @@
+import 'package:doctorbike/platform/tenant_scope.dart';
 import 'package:doctorbike/core/utils/localized_number.dart';
 import 'package:doctorbike/core/helpers/localized_number_input_formatter.dart';
 import 'package:doctorbike/core/databases/api/api_consumer.dart';
@@ -4705,7 +4706,9 @@ class SalesController extends GetxController
           'paymentBoxCash': payment.cashValueController.text,
         },
       );
-      if (activeSuspendedSaleId.value != null ||
+      // DRB posts the receipt with the invoice under one operation ID.
+      if (PlatformRuntime.installed ||
+          activeSuspendedSaleId.value != null ||
           isClosedDayAdministrativeCorrection ||
           paidAmount <= 0.0001) {
         final buyer = payment.buildInstantSaleBuyerPayload();
