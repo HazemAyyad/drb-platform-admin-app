@@ -16,7 +16,7 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-PACKAGE = 'com.retailplatform.admin'
+PACKAGE = 'com.application.doctorbike'
 APP_LABEL = 'DRB'
 
 

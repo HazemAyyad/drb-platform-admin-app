@@ -54,8 +54,15 @@ android {
         ndk {
             abiFilters.addAll(listOf("armeabi-v7a", "arm64-v8a"))
         }
-        manifestPlaceholders["THING_SMART_APPKEY"] = localProperties.getProperty("tuya.appKey", "")
-        manifestPlaceholders["THING_SMART_SECRET"] = localProperties.getProperty("tuya.appSecret", "")
+        val tuyaAppKey = localProperties.getProperty("tuya.appKey")
+            ?.takeIf { it.isNotBlank() } ?: System.getenv("TUYA_APP_KEY").orEmpty()
+        val tuyaAppSecret = localProperties.getProperty("tuya.appSecret")
+            ?.takeIf { it.isNotBlank() } ?: System.getenv("TUYA_APP_SECRET").orEmpty()
+        require(tuyaAppKey.isNotBlank() && tuyaAppSecret.isNotBlank()) {
+            "Tuya SDK credentials are missing. Set tuya.appKey/tuya.appSecret in android/local.properties or TUYA_APP_KEY/TUYA_APP_SECRET in the build environment."
+        }
+        manifestPlaceholders["THING_SMART_APPKEY"] = tuyaAppKey
+        manifestPlaceholders["THING_SMART_SECRET"] = tuyaAppSecret
     }
     signingConfigs {
         if (keystorePropertiesFile.exists()) create("release") {
