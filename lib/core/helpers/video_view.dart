@@ -241,10 +241,7 @@ class _VideoViewState extends State<VideoView> {
 
   Future<void> _downloadVideo(BuildContext context) async {
     try {
-      if (Platform.isAndroid) {
-        await Permission.photos.request();
-        await Permission.storage.request();
-      } else if (Platform.isIOS) {
+      if (Platform.isIOS) {
         await Permission.photosAddOnly.request();
       }
 

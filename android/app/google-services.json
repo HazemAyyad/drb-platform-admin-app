@@ -1,21 +1,21 @@
 {
   "project_info": {
-    "project_number": "960923193223",
-    "project_id": "drbike-7fa3a",
-    "storage_bucket": "drbike-7fa3a.firebasestorage.app"
+    "project_number": "421141044410",
+    "project_id": "doctor-bike-platform",
+    "storage_bucket": "doctor-bike-platform.firebasestorage.app"
   },
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:960923193223:android:f026a525be6386c924cd22",
+        "mobilesdk_app_id": "1:421141044410:android:ed9b2a0446673629747683",
         "android_client_info": {
-          "package_name": "com.application.doctorbike"
+          "package_name": "com.altamayoz.app"
         }
       },
       "oauth_client": [],
       "api_key": [
         {
-          "current_key": "AIzaSyDge4XGPw6OVrvK_051-1ELHnU8EBIzah8"
+          "current_key": "AIzaSyB-iBAHwz_tAkIWI1UQyod6xTEH3-8Wa6k"
         }
       ],
       "services": {
@@ -26,15 +26,15 @@
     },
     {
       "client_info": {
-        "mobilesdk_app_id": "1:960923193223:android:22444bf8e9f751ad24cd22",
+        "mobilesdk_app_id": "1:421141044410:android:48cd664d2b7c8bcc747683",
         "android_client_info": {
-          "package_name": "com.mahm.doctor_bike"
+          "package_name": "com.drbike.app"
         }
       },
       "oauth_client": [],
       "api_key": [
         {
-          "current_key": "AIzaSyDge4XGPw6OVrvK_051-1ELHnU8EBIzah8"
+          "current_key": "AIzaSyB-iBAHwz_tAkIWI1UQyod6xTEH3-8Wa6k"
         }
       ],
       "services": {
@@ -45,15 +45,34 @@
     },
     {
       "client_info": {
-        "mobilesdk_app_id": "1:960923193223:android:9b7c56a07743cb5724cd22",
+        "mobilesdk_app_id": "1:421141044410:android:9094f1a3e29030ee747683",
         "android_client_info": {
-          "package_name": "com.nofal.doctorbike"
+          "package_name": "com.drbplatform.admin"
         }
       },
       "oauth_client": [],
       "api_key": [
         {
-          "current_key": "AIzaSyDge4XGPw6OVrvK_051-1ELHnU8EBIzah8"
+          "current_key": "AIzaSyB-iBAHwz_tAkIWI1UQyod6xTEH3-8Wa6k"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:421141044410:android:7778c1bbf2ba3f8f747683",
+        "android_client_info": {
+          "package_name": "com.retailplatform.admin"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB-iBAHwz_tAkIWI1UQyod6xTEH3-8Wa6k"
         }
       ],
       "services": {

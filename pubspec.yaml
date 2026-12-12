@@ -110,6 +110,7 @@ dev_dependencies:
 
 flutter:
   assets:
+    - assets/store_build/push.json
     - assets/icons/
     - assets/images/
     - android/app/src/main/res/raw/

@@ -12,19 +12,9 @@ Future<bool> ensureCameraPermission() async {
   return status.isGranted;
 }
 
-/// Returns true when gallery / photo library access is available.
+/// Android pickers grant access to the selected items only.
 Future<bool> ensurePhotosPermission() async {
-  if (Platform.isAndroid) {
-    var status = await Permission.photos.status;
-    if (status.isGranted) return true;
-    status = await Permission.photos.request();
-    if (status.isGranted) return true;
-
-    status = await Permission.storage.status;
-    if (status.isGranted) return true;
-    status = await Permission.storage.request();
-    return status.isGranted;
-  }
+  if (Platform.isAndroid) return true;
 
   var status = await Permission.photos.status;
   if (status.isGranted || status.isLimited) return true;

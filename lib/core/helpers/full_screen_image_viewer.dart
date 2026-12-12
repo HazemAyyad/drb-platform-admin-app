@@ -264,10 +264,7 @@ class FullScreenZoomImage extends StatelessWidget {
   }
 
   Future<void> _requestSavePermission() async {
-    if (Platform.isAndroid) {
-      await Permission.photos.request();
-      await Permission.storage.request();
-    } else if (Platform.isIOS) {
+    if (Platform.isIOS) {
       await Permission.photosAddOnly.request();
     }
   }

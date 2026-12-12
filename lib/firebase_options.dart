@@ -47,11 +47,11 @@ class DefaultFirebaseOptions {
   }
 
   static const FirebaseOptions android = FirebaseOptions(
-    apiKey: 'AIzaSyDge4XGPw6OVrvK_051-1ELHnU8EBIzah8',
-    appId: '1:960923193223:android:f026a525be6386c924cd22',
-    messagingSenderId: '960923193223',
-    projectId: 'drbike-7fa3a',
-    storageBucket: 'drbike-7fa3a.firebasestorage.app',
+    apiKey: 'AIzaSyB-iBAHwz_tAkIWI1UQyod6xTEH3-8Wa6k',
+    appId: '1:421141044410:android:9094f1a3e29030ee747683',
+    messagingSenderId: '421141044410',
+    projectId: 'doctor-bike-platform',
+    storageBucket: 'doctor-bike-platform.firebasestorage.app',
   );
 
   static const FirebaseOptions ios = FirebaseOptions(
