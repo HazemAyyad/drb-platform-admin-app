@@ -31,7 +31,7 @@ private final class DRBSmartHomeBridge {
     let secret = Bundle.main.object(forInfoDictionaryKey: "TuyaAppSecret") as? String ?? ""
     initialized = !key.isEmpty && !secret.isEmpty && !key.contains("$(") && !secret.contains("$(")
     if initialized {
-      ThingSmartSDK.sharedInstance()?.start(withAppKey: key, secretKey: secret)
+      ThingSmartSDK.sharedInstance().start(withAppKey: key, secretKey: secret)
     }
     channel.setMethodCallHandler { [weak self] call, result in
       guard let self = self else { return }
@@ -47,8 +47,8 @@ private final class DRBSmartHomeBridge {
 
   private func current(_ expected: String, revision: Int) -> Bool {
     return self.revision == revision && !expected.isEmpty &&
-      ThingSmartUser.sharedInstance()?.isLogin == true &&
-      ThingSmartUser.sharedInstance()?.uid == expected
+      ThingSmartUser.sharedInstance().isLogin &&
+      ThingSmartUser.sharedInstance().uid == expected
   }
 
   private func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
@@ -64,7 +64,8 @@ private final class DRBSmartHomeBridge {
       revision += 1
       devices.removeAll()
       homes.removeAll()
-      guard initialized, let user = ThingSmartUser.sharedInstance(), user.isLogin else {
+      let user = ThingSmartUser.sharedInstance()
+      guard initialized, user.isLogin else {
         result(true)
         return
       }
@@ -81,16 +82,17 @@ private final class DRBSmartHomeBridge {
       return
     }
     if call.method == "loginWithUid" {
+      let user = ThingSmartUser.sharedInstance()
       guard let country = args["countryCode"] as? String,
             let uid = args["uid"] as? String, !uid.isEmpty,
             let password = args["password"] as? String, !password.isEmpty,
-            let user = ThingSmartUser.sharedInstance(), !user.isLogin else {
+            !user.isLogin else {
         result(FlutterError(code: "tuya_login_invalid", message: "Clear the previous session and provide UID credentials", details: nil))
         return
       }
       revision += 1
       let captured = revision
-      user.loginOrRegisterWithCountryCode(country, uid: uid, password: password, createHome: false, success: { _ in
+      user.loginOrRegister(withCountryCode: country, uid: uid, password: password, createHome: false, success: { _ in
         guard self.revision == captured else {
           result(FlutterError(code: "store_context_changed", message: "Store context changed", details: nil))
           return
@@ -129,8 +131,8 @@ private final class DRBSmartHomeBridge {
       }
       self.devices[id] = device
       let snapshot: () -> [String: Any] = {
-        ["success": true, "code": "", "message": "", "online": device.deviceModel?.isOnline ?? false,
-         "dps": device.deviceModel?.dps ?? [:], "device": ["dev_id": id, "tuya_home_id": homeString]]
+        ["success": true, "code": "", "message": "", "online": device.deviceModel.isOnline,
+         "dps": device.deviceModel.dps ?? [:], "device": ["dev_id": id, "tuya_home_id": homeString]]
       }
       if call.method == "getDeviceStatus" { result(snapshot()); return }
       guard let dp = args["dpId"] as? String, let dpNumber = Int(dp), dpNumber > 0,
