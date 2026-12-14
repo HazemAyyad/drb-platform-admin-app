@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 import 'package:dio/dio.dart';
 import 'platform_environment.dart';
 import '../branding/store_branding.dart';
@@ -17,9 +19,44 @@ class TenantLease {
       this.support});
   final String storeId, accountId, token;
   DateTime expiresAt;
+  DateTime lastRenewal = DateTime.now().toUtc();
+  Future<void> _dashboardTail = Future<void>.value();
+
+  // These reads compete for a single store lock. Let the previous one finish
+  // first, with a bounded wait so a stalled endpoint cannot block the others.
+  Future<T> dashboardRead<T>(Future<T> Function() send) async {
+    final previous = _dashboardTail;
+    final slot = Completer<void>();
+    _dashboardTail = slot.future;
+    try {
+      await previous.timeout(const Duration(milliseconds: 600),
+          onTimeout: () {});
+      // Dio revalidates this captured grant immediately before sending.
+      return await send();
+    } finally {
+      slot.complete();
+    }
+  }
+
   final int epoch;
   Map<String, dynamic>? support;
   final CancelToken cancellation = CancelToken();
+  // A single consumer may use the fresh bootstrap result on this lease only.
+  final _initialReads = <String, Map<String, dynamic>>{};
+  final _age = Stopwatch()..start();
+
+  void seedRead(String path, Map<String, dynamic> response) {
+    if (response['status'] == 'success') _initialReads[path] = response;
+  }
+
+  Map<String, dynamic>? takeRead(String path) {
+    final value = _initialReads.remove(path);
+    return PlatformRuntime.valid(this) &&
+            _age.elapsed < const Duration(seconds: 30)
+        ? value
+        : null;
+  }
+
   bool get expired => !expiresAt.isAfter(DateTime.now().toUtc());
 }
 
@@ -243,8 +280,8 @@ class PlatformRuntime {
         // This exact rejection happens before the tenant lock/operation starts.
         // Keep the same lease and operation key; clone finalized multipart data.
         // Outages are never retried automatically.
-        await Future<void>.delayed(
-            Duration(milliseconds: 250 * (1 << attempt)));
+        await Future<void>.delayed(Duration(
+            milliseconds: (250 + Random().nextInt(151)) * (1 << attempt)));
         if (!valid(captured)) return handler.reject(_stale(request));
         try {
           final response = await dio.fetch<dynamic>(request.copyWith(

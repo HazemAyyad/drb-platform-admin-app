@@ -1,6 +1,6 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_cache_manager/flutter_cache_manager.dart';
+import 'package:doctorbike/core/services/shared_image_cache.dart';
 
 import '../helpers/person_avatar_helper.dart';
 import '../utils/app_colors.dart';
@@ -43,13 +43,7 @@ class PersonAvatarImage extends StatelessWidget {
       );
     } else {
       image = CachedNetworkImage(
-        cacheManager: CacheManager(
-          Config(
-            'imagesCache',
-            stalePeriod: const Duration(days: 7),
-            maxNrOfCacheObjects: 100,
-          ),
-        ),
+        cacheManager: sharedImageCache,
         height: height,
         width: width,
         fit: fit,

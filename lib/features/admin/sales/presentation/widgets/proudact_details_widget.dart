@@ -1,8 +1,7 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_cache_manager/flutter_cache_manager.dart';
+import 'package:doctorbike/core/services/shared_image_cache.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
-import 'package:get/get.dart';
 
 import '../../../../../core/helpers/full_screen_image_viewer.dart';
 import '../../../../../core/helpers/show_net_image.dart';
@@ -151,13 +150,7 @@ class _ProductThumb extends StatelessWidget {
           height: 48.h,
           width: 48.w,
           fit: BoxFit.cover,
-          cacheManager: CacheManager(
-            Config(
-              'imagesCache',
-              stalePeriod: const Duration(days: 7),
-              maxNrOfCacheObjects: 100,
-            ),
-          ),
+          cacheManager: sharedImageCache,
           imageUrl: resolved,
           fadeInDuration: const Duration(milliseconds: 200),
           placeholder: (context, url) => SizedBox(

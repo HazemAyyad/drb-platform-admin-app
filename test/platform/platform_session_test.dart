@@ -55,6 +55,7 @@ class PlatformFixture {
   bool employeeOnly = false, denyRenewal = false, expireCentral = false;
   bool remembered = false;
   Completer<void>? holdRenewal;
+  bool bundled = false;
   int storeSeconds = 3600;
   DateTime? supportExpires;
   DateTime? storeInvitationExpires;
@@ -155,6 +156,8 @@ class PlatformFixture {
       return {
         'store_id': current,
         'store_token': 'rtp_$current.secret',
+        if (bundled && r.headers['X-Store-Bootstrap'] == '1')
+          'branding': brands[current],
         'expires_in': storeSeconds
       };
     }
@@ -220,6 +223,16 @@ class PlatformFixture {
           'type': captured == 'a' && !employeeOnly ? 'admin' : 'employee',
           if (captured != 'a' || employeeOnly)
             'employee': {'id': 1, 'user_id': 1},
+        },
+        if (bundled && r.headers['X-Store-Bootstrap'] == '1') ...{
+          'app_settings': {
+            'status': 'success',
+            'settings': {'store': captured}
+          },
+          'ui_preferences': {
+            'status': 'success',
+            'data': {'store': captured}
+          },
         },
         'employee_permissions': captured == 'a' ? [1] : [2]
       };
@@ -386,13 +399,71 @@ void main() {
     expect(PlatformRuntime.rememberLogin, isFalse);
   });
 
-  test('background time does not renew inactivity but foreground entry does',
+  test('dashboard reads yield their slot on success and on failure', () async {
+    f.oneStore = true;
+    await f.login();
+    final lease = PlatformRuntime.lease!;
+    final gate = Completer<int>();
+    final calls = <int>[];
+    final first = lease.dashboardRead(() {
+      calls.add(1);
+      return gate.future;
+    });
+    final second = lease.dashboardRead(() async {
+      calls.add(2);
+      throw StateError('offline');
+    });
+    final failed = expectLater(second, throwsStateError);
+    final third = lease.dashboardRead(() async => calls.add(3));
+    await Future<void>.delayed(Duration.zero);
+    expect(calls, [1]);
+    gate.complete(42);
+    expect(await first, 42);
+    await failed;
+    await third;
+    expect(calls, [1, 2, 3]);
+  });
+
+  test('combined entry skips two network reads and seeds this lease once',
       () async {
+    f.oneStore = true;
+    f.bundled = true;
+    await f.login();
+    expect(f.session.ready, isTrue);
+    expect(
+        f.requests.where((r) =>
+            r.uri.path.endsWith('/bootstrap') ||
+            r.uri.path.endsWith('/app/settings')),
+        isEmpty);
+    final lease = PlatformRuntime.lease!;
+    expect(lease.takeRead('app/settings')?['settings']['store'], 'a');
+    expect(lease.takeRead('app/settings'), isNull);
+    expect(PlatformRuntime.userPayload!.containsKey('ui_preferences'), isFalse);
+    await f.session.logout();
+    expect(lease.takeRead('admin/ui-preferences'), isNull);
+  });
+
+  test('foreground activity still extends the server inactivity window',
+      () async {
+    f.oneStore = true;
+    await f.login();
+    PlatformRuntime.lease!.lastRenewal =
+        DateTime.now().toUtc().subtract(const Duration(minutes: 6));
+    await f.session.resume();
+    await f.session.resume();
+    expect(f.requests.where((r) => r.uri.path.endsWith('/renew')).length, 1);
+  });
+
+  test('quick resume only renews when the shop lease is near expiry', () async {
     f.oneStore = true;
     await f.login();
     await f.session.foregroundChanged(false);
     expect(await f.session.refreshAccess(), isFalse);
     expect(f.requests.where((r) => r.uri.path.endsWith('/renew')), isEmpty);
+    await f.session.foregroundChanged(true);
+    expect(f.requests.where((r) => r.uri.path.endsWith('/renew')), isEmpty);
+    PlatformRuntime.lease!.expiresAt =
+        DateTime.now().toUtc().add(const Duration(seconds: 35));
     await f.session.foregroundChanged(true);
     expect(f.requests.where((r) => r.uri.path.endsWith('/renew')).length, 1);
   });

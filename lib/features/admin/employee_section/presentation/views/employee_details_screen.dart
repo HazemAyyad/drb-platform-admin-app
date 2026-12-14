@@ -3,6 +3,7 @@ import 'package:doctorbike/core/helpers/custom_app_bar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
+import 'package:doctorbike/core/services/shared_image_cache.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:get/get.dart';
 
@@ -1825,11 +1826,5 @@ String _money(double value) {
 }
 
 CacheManager _employeeImageCacheManager() {
-  return CacheManager(
-    Config(
-      'imagesCache',
-      stalePeriod: const Duration(days: 7),
-      maxNrOfCacheObjects: 100,
-    ),
-  );
+  return sharedImageCache;
 }

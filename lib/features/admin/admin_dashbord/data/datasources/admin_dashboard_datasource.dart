@@ -1,6 +1,7 @@
 // ignore_for_file: depend_on_referenced_packages
 
 import 'package:dio/dio.dart';
+import '../../../../../platform/tenant_scope.dart';
 
 import '../../../../../core/databases/api/api_consumer.dart';
 import '../../../../../core/databases/api/end_points.dart';
@@ -13,6 +14,7 @@ import '../../domain/repositories/admin_dashboard_repository.dart';
 
 class AdminDashboardDatasource {
   final ApiConsumer api;
+  final _lease = PlatformRuntime.lease;
 
   AdminDashboardDatasource({required this.api});
 
@@ -80,8 +82,9 @@ class AdminDashboardDatasource {
 
   Future<DashboardUiPreferences> getDashboardUiPreferences() async {
     try {
-      final response = await api.get(EndPoints.adminUiPreferences);
-      final data = response.data['data'] as Map? ?? {};
+      final payload = _lease?.takeRead(EndPoints.adminUiPreferences) ??
+          (await api.get(EndPoints.adminUiPreferences)).data;
+      final data = payload['data'] as Map? ?? {};
       final adminDashboard = data['admin_dashboard'] as Map? ?? {};
       final keys = adminDashboard['hidden_button_keys'] as List? ?? const [];
       final order = adminDashboard['button_order_keys'] as List? ?? const [];

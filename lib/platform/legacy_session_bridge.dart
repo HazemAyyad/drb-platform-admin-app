@@ -3,6 +3,7 @@ import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:get/get.dart';
 import 'package:get_storage/get_storage.dart';
 import 'tenant_scope.dart';
+import '../core/services/shared_image_cache.dart';
 import '../core/services/admin_section_permissions.dart';
 import '../core/services/app_dependency_registry.dart';
 import '../core/services/initial_bindings.dart';
@@ -27,7 +28,12 @@ class LegacySessionBridge {
     sessionEpoch.value++;
     PaintingBinding.instance.imageCache.clear();
     PaintingBinding.instance.imageCache.clearLiveImages();
-    await (clearDiskCache?.call() ?? DefaultCacheManager().emptyCache());
+    if (clearDiskCache != null) {
+      await clearDiskCache();
+    } else {
+      await Future.wait(
+          [DefaultCacheManager().emptyCache(), sharedImageCache.emptyCache()]);
+    }
   }
 
   static Future<void> prepare() async {

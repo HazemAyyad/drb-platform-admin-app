@@ -1,4 +1,7 @@
 import 'dart:io';
+import 'package:dio/dio.dart' show Dio;
+import 'package:doctorbike/core/databases/api/dio_consumer.dart';
+import 'package:doctorbike/core/services/app_settings_service.dart';
 import 'dart:async';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
@@ -23,7 +26,8 @@ import 'package:doctorbike/platform/organization_registration_screen.dart';
 import 'package:doctorbike/platform/platform_environment.dart';
 import 'package:doctorbike/platform/platform_session.dart';
 import 'package:doctorbike/platform/tenant_scope.dart';
-import 'platform_session_test.dart' show MemorySessionStore, PlatformFixture;
+import 'platform_session_test.dart'
+    show MemorySessionStore, PlatformFixture, FixtureAdapter;
 import '../branding/store_branding_test.dart' show brandingFixture;
 import 'package:doctorbike/branding/branding_editor.dart';
 import 'package:doctorbike/branding/store_branding.dart';
@@ -110,6 +114,34 @@ void main() {
       image.dispose();
     });
   }
+
+  test('settings use bootstrap once and collapse concurrent refreshes',
+      () async {
+    final fixture = PlatformFixture()
+      ..oneStore = true
+      ..bundled = true;
+    try {
+      await fixture.login();
+      await GetStorage.init('retail_${PlatformRuntime.scopeKey}');
+      Get.put(
+          DioConsumer(dio: Dio()..httpClientAdapter = FixtureAdapter(fixture)));
+      final service = AppSettingsService.instance;
+      final reads =
+          fixture.requests.where((r) => r.uri.path.endsWith('/app/settings'));
+      await Future.wait([service.ensureLoaded(), service.ensureLoaded()]);
+      expect(reads, isEmpty);
+      await Future.wait([
+        service.ensureLoaded(force: true),
+        service.ensureLoaded(force: true)
+      ]);
+      expect(reads, hasLength(1));
+      await service.ensureLoaded();
+      expect(reads, hasLength(1));
+    } finally {
+      fixture.dispose();
+      Get.reset();
+    }
+  });
 
   testWidgets('session renewal preserves open editor and variant dialog',
       (tester) async {

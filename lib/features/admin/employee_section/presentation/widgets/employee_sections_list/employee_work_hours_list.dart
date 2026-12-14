@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_cache_manager/flutter_cache_manager.dart';
+import 'package:doctorbike/core/services/shared_image_cache.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:get/get.dart';
 import 'package:intl/intl.dart';
@@ -702,13 +702,7 @@ class _EmployeeWorkHoursListState extends State<EmployeeWorkHoursList> {
                                     const BoxDecoration(shape: BoxShape.circle),
                                 clipBehavior: Clip.antiAlias,
                                 child: CachedNetworkImage(
-                                  cacheManager: CacheManager(
-                                    Config(
-                                      'imagesCache',
-                                      stalePeriod: const Duration(days: 7),
-                                      maxNrOfCacheObjects: 100,
-                                    ),
-                                  ),
+                                  cacheManager: sharedImageCache,
                                   imageUrl: widget.employee.employeeImg,
                                   fit: BoxFit.cover,
                                   fadeInDuration:

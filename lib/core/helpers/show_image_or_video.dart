@@ -2,7 +2,7 @@ import 'dart:io';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:doctorbike/core/utils/app_colors.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_cache_manager/flutter_cache_manager.dart';
+import 'package:doctorbike/core/services/shared_image_cache.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 
 import 'full_screen_image_viewer.dart';
@@ -55,13 +55,7 @@ class ShowImageOrVideo extends StatelessWidget {
               )
             : _isNetwork
                 ? CachedNetworkImage(
-                    cacheManager: CacheManager(
-                      Config(
-                        'imagesCache',
-                        stalePeriod: const Duration(days: 7),
-                        maxNrOfCacheObjects: 100,
-                      ),
-                    ),
+                    cacheManager: sharedImageCache,
                     imageBuilder: (context, imageProvider) => Container(
                       height: 200.h,
                       width: 200.w,

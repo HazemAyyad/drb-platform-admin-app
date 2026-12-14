@@ -14,6 +14,7 @@ import '../../../platform/tenant_scope.dart';
 
 class DioConsumer extends ApiConsumer {
   final Dio dio;
+  final _lease = PlatformRuntime.lease;
 
   DioConsumer({required this.dio}) {
     if (PlatformRuntime.installed) {
@@ -126,12 +127,23 @@ class DioConsumer extends ApiConsumer {
     Map<String, dynamic>? queryParameters,
   }) async {
     try {
-      final response = await dio.get(
-        path,
-        options: options,
-        data: data,
-        queryParameters: queryParameters,
-      );
+      Future<Response> send() => dio.get(
+            path,
+            options: options,
+            data: data,
+            queryParameters: queryParameters,
+          );
+      final lease = _lease;
+      final response = lease != null &&
+              const {
+                EndPoints.adminHomeData,
+                EndPoints.adminUiPreferences,
+                EndPoints.adminNotificationsUnreadCount,
+                EndPoints.salesDailyClosingPending,
+                EndPoints.maintenanceDailyClosingPending,
+              }.contains(path)
+          ? await lease.dashboardRead(send)
+          : await send();
       Future.delayed(const Duration(milliseconds: 1000), () {
         getx.Get.closeAllSnackbars();
       });

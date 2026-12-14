@@ -80,7 +80,8 @@ class PlatformSession extends ChangeNotifier {
       'installation_id': installation,
       'token': token,
       'application_id': applicationId,
-      'platform': defaultTargetPlatform == TargetPlatform.iOS ? 'ios' : 'android',
+      'platform':
+          defaultTargetPlatform == TargetPlatform.iOS ? 'ios' : 'android',
     });
     final body = response.data;
     if (!PlatformRuntime.valid(captured) ||
@@ -191,6 +192,7 @@ class PlatformSession extends ChangeNotifier {
     final response = await identity.request(path,
         data: data,
         options: Options(method: method, headers: {
+          if (path.endsWith('/switch')) 'X-Store-Bootstrap': '1',
           'Authorization': (token ?? _centralToken) == null
               ? null
               : 'Bearer ${token ?? _centralToken}'
@@ -440,7 +442,9 @@ class PlatformSession extends ChangeNotifier {
     branding = brandingCache?.forStore(store.id);
     notifyListeners();
     final data = await _central('POST', 'stores/${store.id}/switch');
-    final bootstrap = await _central('GET', 'stores/${store.id}/bootstrap');
+    final bootstrap = data.containsKey('branding')
+        ? data
+        : await _central('GET', 'stores/${store.id}/bootstrap');
     branding = StoreBranding.parse(bootstrap['branding'], storeId: store.id);
     if (branding != null) await brandingCache?.save(branding!);
     await _attach(
@@ -451,7 +455,9 @@ class PlatformSession extends ChangeNotifier {
   }
 
   Future<void> chooseAnother() => _action(() async {
-        if (!isSupport && !PlatformRuntime.canSwitchStore) return;
+        if (stage != PlatformStage.unavailable &&
+            !isSupport &&
+            !PlatformRuntime.canSwitchStore) return;
         if (isSupport) await _endSupportRemote();
         await _clearTenant();
         await _loadStores();
@@ -507,14 +513,22 @@ class PlatformSession extends ChangeNotifier {
     PlatformRuntime.lease = lease;
     final client = _tenantFactory();
     tenant = client;
-    final profile = await client.post('me');
+    final profile = await client.post('me',
+        options:
+            Options(headers: {if (support == null) 'X-Store-Bootstrap': '1'}));
     if (!PlatformRuntime.valid(lease) ||
         (profile.data as Map)['status'] != 'success') {
       throw const FormatException('تعذر تحميل صلاحيات المستخدم');
     }
-    final result = await client.get('app/settings');
-    if (!PlatformRuntime.valid(lease)) return;
     final profileData = Map<String, dynamic>.from(profile.data as Map);
+    final initial = profileData.remove('app_settings');
+    final preferences = profileData.remove('ui_preferences');
+    final result = initial is Map &&
+            initial['status'] == 'success' &&
+            initial['settings'] is Map
+        ? initial
+        : (await client.get('app/settings')).data as Map;
+    if (!PlatformRuntime.valid(lease)) return;
     final user = profileData['user'];
     final expectedType = selected?.role == 'employee' ? 'employee' : 'admin';
     if (user is! Map || user['type'] != expectedType) {
@@ -530,7 +544,14 @@ class PlatformSession extends ChangeNotifier {
     PlatformRuntime.canEditBranding =
         selected?.role == 'owner' && support == null;
     PlatformRuntime.userPayload = localUser;
-    settings = Map<String, dynamic>.from(result.data as Map);
+    settings = Map<String, dynamic>.from(result);
+    lease.seedRead('app/settings', settings!);
+    if (expectedType == 'admin' &&
+        preferences is Map &&
+        preferences['data'] is Map) {
+      lease.seedRead(
+          'admin/ui-preferences', Map<String, dynamic>.from(preferences));
+    }
     await prepareLocalSession?.call();
     if (!PlatformRuntime.valid(lease)) return;
     stage = PlatformStage.active;
@@ -597,6 +618,7 @@ class PlatformSession extends ChangeNotifier {
         throw const FormatException('invalid_renewed_store_session');
       }
       lease.expiresAt = expiry;
+      lease.lastRenewal = DateTime.now().toUtc();
       message = '';
       _scheduleExpiry(lease);
       notifyListeners();
@@ -650,7 +672,15 @@ class PlatformSession extends ChangeNotifier {
       if (lease.expired) await _expireStore();
       return;
     }
-    await refreshAccess();
+    // Only explicit foreground activity extends the server's inactivity window.
+    // Collapse brief app switches, but still touch long-lived grants regularly.
+    final now = DateTime.now().toUtc();
+    if (lease.expiresAt.difference(now) <= const Duration(minutes: 1) ||
+        now.difference(lease.lastRenewal) >= const Duration(minutes: 5)) {
+      await refreshAccess();
+    } else {
+      _scheduleExpiry(lease);
+    }
   }
 
   Future<void> foregroundChanged(bool foreground) async {

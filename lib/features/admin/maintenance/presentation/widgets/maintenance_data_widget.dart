@@ -1,7 +1,7 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_cache_manager/flutter_cache_manager.dart';
+import 'package:doctorbike/core/services/shared_image_cache.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:get/get.dart';
 import '../../../../../core/helpers/whatsapp_launcher.dart';
@@ -789,13 +789,7 @@ class _MaintenanceThumb extends StatelessWidget {
       child: ClipRRect(
         borderRadius: BorderRadius.circular(8.r),
         child: CachedNetworkImage(
-          cacheManager: CacheManager(
-            Config(
-              'imagesCache',
-              stalePeriod: const Duration(days: 7),
-              maxNrOfCacheObjects: 100,
-            ),
-          ),
+          cacheManager: sharedImageCache,
           imageUrl: imageUrl,
           fit: BoxFit.cover,
           placeholder: (context, url) => const Center(

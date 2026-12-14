@@ -1,6 +1,6 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_cache_manager/flutter_cache_manager.dart';
+import 'package:doctorbike/core/services/shared_image_cache.dart';
 
 import '../utils/assets_manger.dart';
 import 'product_image_utils.dart';
@@ -95,13 +95,7 @@ class _ProductPriorityImageState extends State<ProductPriorityImage> {
     return _wrap(
       CachedNetworkImage(
         key: ValueKey('${raw}_${_candidateIndex}_$_useOriginal'),
-        cacheManager: CacheManager(
-          Config(
-            'imagesCache',
-            stalePeriod: const Duration(days: 7),
-            maxNrOfCacheObjects: 100,
-          ),
-        ),
+        cacheManager: sharedImageCache,
         width: widget.width,
         height: widget.height,
         fit: widget.fit,

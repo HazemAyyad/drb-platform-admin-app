@@ -67,8 +67,25 @@ class AppSettingsService {
   ApiConsumer? get _api =>
       (!PlatformRuntime.installed || PlatformRuntime.valid(_lease)) && Get.isRegistered<DioConsumer>() ? Get.find<DioConsumer>() : null;
 
-  Future<void> ensureLoaded({bool force = false}) async {
-    if (_loaded && !force) return;
+  Future<void>? _loading;
+  Future<void>? _forced;
+
+  Future<void> ensureLoaded({bool force = false}) {
+    if (_forced != null) return _forced!;
+    final pending = _loading;
+    if (force) {
+      // A manual refresh must not be satisfied by the bootstrap snapshot.
+      return _forced = (pending ?? Future<void>.value())
+          .then((_) => _load(true))
+          .whenComplete(() => _forced = null);
+    }
+    if (pending != null) return pending;
+    if (_loaded) return Future<void>.value();
+    return _loading = _load(false).whenComplete(() => _loading = null);
+  }
+
+  Future<void> _load(bool force) async {
+    final initial = _lease?.takeRead(EndPoints.appSettings);
 
     final cached = _storage.read(_cacheKey);
     if (cached != null) {
@@ -122,7 +139,8 @@ class AppSettingsService {
     }
 
     try {
-      final response = await api.get(EndPoints.appSettings);
+      final response = !force && initial != null
+          ? initial : await api.get(EndPoints.appSettings);
       final data = _responseData(response);
       if (data is Map && data['status']?.toString() == 'success') {
         final settings = data['settings'];
