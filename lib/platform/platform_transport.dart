@@ -2,7 +2,7 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 
 /// Each Dio keeps its own headers, interceptors, cancellation and lease.
-/// Only the owning identity client can close the underlying connection pool.
+/// The store lease owns the underlying connection pool.
 class PlatformTransport implements HttpClientAdapter {
   PlatformTransport(this.owner);
   final HttpClientAdapter owner;

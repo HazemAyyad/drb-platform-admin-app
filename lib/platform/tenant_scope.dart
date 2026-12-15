@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:dio/dio.dart';
 import 'platform_environment.dart';
 import 'platform_transport.dart';
+import 'platform_pool_stub.dart' if (dart.library.io) 'platform_pool_io.dart';
 import '../branding/store_branding.dart';
 import 'employee_operation_requests.dart';
 import 'employee_support_routes.dart';
@@ -70,7 +71,8 @@ class TenantLease {
 class PlatformRuntime {
   static PlatformEnvironment? environment;
   static TenantLease? lease;
-  static HttpClientAdapter? transport;
+  static Dio? _tenantTransport;
+  static final _defaultAdapterType = Dio().httpClientAdapter.runtimeType;
   static Future<void> Function(String?)? changeEmployeeView;
   static int epoch = 0;
   static Map<String, dynamic>? userPayload;
@@ -153,6 +155,8 @@ class PlatformRuntime {
     _realtimeLease = null;
     lease?.cancellation.cancel('store_context_changed');
     lease = null;
+    _tenantTransport?.close(force: true);
+    _tenantTransport = null;
     userPayload = null;
     branding = null;
     canEditBranding = false;
@@ -168,10 +172,15 @@ class PlatformRuntime {
       !captured.cancellation.isCancelled;
 
   static void bind(Dio dio, TenantLease? captured) {
-    if (transport != null &&
-        captured != null &&
-        dio.httpClientAdapter.runtimeType == transport!.runtimeType) {
-      dio.httpClientAdapter = PlatformTransport(transport!);
+    if (valid(captured) &&
+        dio.httpClientAdapter.runtimeType == _defaultAdapterType) {
+      if (_tenantTransport == null) {
+        final pool = Dio();
+        configurePool(pool);
+        _tenantTransport = pool;
+      }
+      dio.httpClientAdapter =
+          PlatformTransport(_tenantTransport!.httpClientAdapter);
     }
     dio.options.baseUrl = environment!.api;
     dio.options.followRedirects = false;

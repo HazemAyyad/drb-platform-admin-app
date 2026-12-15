@@ -108,8 +108,6 @@ class PlatformSession extends ChangeNotifier {
         _tenantFactory = tenantFactory ?? PlatformRuntime.createTenantClient {
     PlatformRuntime.environment = environment;
     if (identityClient == null) configurePool(identity);
-    PlatformRuntime.transport =
-        identityClient == null ? identity.httpClientAdapter : null;
     PlatformRuntime.changeEmployeeView = _changeEmployeeView;
     identity.options = BaseOptions(
         baseUrl: environment.identity,
@@ -948,9 +946,6 @@ class PlatformSession extends ChangeNotifier {
     _storeInvitationExpiry?.cancel();
     PlatformRuntime.invalidate();
     tenant?.close(force: true);
-    if (identical(PlatformRuntime.transport, identity.httpClientAdapter)) {
-      PlatformRuntime.transport = null;
-    }
     PlatformRuntime.changeEmployeeView = null;
     identity.close(force: true);
     super.dispose();
