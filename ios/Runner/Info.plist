@@ -6,6 +6,10 @@
 	<string>$(TUYA_IOS_APP_KEY)</string>
 	<key>TuyaAppSecret</key>
 	<string>$(TUYA_IOS_APP_SECRET)</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>يستخدم DRB البلوتوث لاكتشاف أجهزة المنزل الذكي القريبة والاتصال بها والتحكم بها.</string>
+	<key>NSBluetoothPeripheralUsageDescription</key>
+	<string>يستخدم DRB البلوتوث للاتصال بأجهزة المنزل الذكي القريبة.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>يستخدم DRB الشبكة المحلية للاتصال بالأجهزة الذكية المصرح لك بالوصول إليها.</string>
 	<key>UIBackgroundModes</key>

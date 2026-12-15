@@ -12,7 +12,10 @@ class EmployeePresenceBinding {
     try {
       final scope = EmployeeAttendanceScope.capture();
       final lease = scope.lease;
-      if (!scope.platform || lease == null || lease.support != null) {
+      if (!scope.platform ||
+          lease == null ||
+          lease.support != null ||
+          lease.employeeView != null) {
         return null;
       }
       return EmployeePresenceBinding._(scope, {

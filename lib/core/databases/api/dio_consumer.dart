@@ -137,6 +137,8 @@ class DioConsumer extends ApiConsumer {
       final response = lease != null &&
               const {
                 EndPoints.adminHomeData,
+                EndPoints.onlineStoreDashboard,
+                EndPoints.activitySummary,
                 EndPoints.adminUiPreferences,
                 EndPoints.adminNotificationsUnreadCount,
                 EndPoints.salesDailyClosingPending,

@@ -157,7 +157,9 @@ class PlatformFixture {
         'store_id': current,
         'store_token': 'rtp_$current.secret',
         if (bundled && r.headers['X-Store-Bootstrap'] == '1')
-          'branding': brands[current],
+          'branding': r.headers.containsKey('X-Store-Logo-SHA256')
+              ? {...brands[current]!, 'logo_base64': null, 'reuse_logo': true}
+              : brands[current],
         'expires_in': storeSeconds
       };
     }
@@ -214,14 +216,17 @@ class PlatformFixture {
     }
     if (path == '/api/me') {
       final captured = r.headers['X-Store-ID'].toString();
+      final viewing = r.headers['Authorization'].toString().contains('.view.');
       if (hold != null) await hold!.future;
       return {
         'status': 'success',
         'user': {
           'id': 1,
           'name': 'Owner $captured',
-          'type': captured == 'a' && !employeeOnly ? 'admin' : 'employee',
-          if (captured != 'a' || employeeOnly)
+          'type': captured == 'a' && !employeeOnly && !viewing
+              ? 'admin'
+              : 'employee',
+          if (captured != 'a' || employeeOnly || viewing)
             'employee': {'id': 1, 'user_id': 1},
         },
         if (bundled && r.headers['X-Store-Bootstrap'] == '1') ...{
@@ -267,6 +272,31 @@ void main() {
   tearDown(() {
     if (f.hold?.isCompleted == true) f.hold = null;
     f.dispose();
+  });
+
+  test('employee view isolates identity, renews the parent grant and exits',
+      () async {
+    f.oneStore = true;
+    f.bundled = true;
+    await f.login();
+    final original = PlatformRuntime.lease!;
+    final scope = PlatformRuntime.scopeKey;
+    expect(
+        PlatformRuntime.allowedRequest('POST', 'admin/impersonate-employee/1'),
+        isTrue);
+    expect(
+        PlatformRuntime.allowedRequest('POST', 'admin/impersonate-employee/0'),
+        isFalse);
+    await PlatformRuntime.changeEmployeeView!('1.${'c' * 64}');
+    expect(PlatformRuntime.valid(original), isFalse);
+    expect(PlatformRuntime.scopeKey, isNot(scope));
+    expect(f.session.localUser?['user']['type'], 'employee');
+    expect(PlatformRuntime.canEditBranding, isFalse);
+    await f.session.refreshAccess();
+    expect(f.requests.last.data['store_token'], original.token);
+    await PlatformRuntime.changeEmployeeView!(null);
+    expect(PlatformRuntime.scopeKey, scope);
+    expect(f.session.localUser?['user']['type'], 'admin');
   });
 
   test('missing, insecure or credential-bearing environment fails closed', () {
@@ -422,6 +452,31 @@ void main() {
     await failed;
     await third;
     expect(calls, [1, 2, 3]);
+  });
+
+  test('matching picker logo is reused only on the selected store', () async {
+    f.oneStore = true;
+    f.bundled = true;
+    final logo = base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=');
+    f.brands['a'] = {
+      'store_id': 'a',
+      'store_slug': 'shop-a',
+      'schema_version': 1,
+      'version': 1,
+      'display_name': 'A',
+      'primary_color': '#223344',
+      'secondary_color': '#112233',
+      'customized': true,
+      'logo_base64': base64Encode(logo),
+    };
+    await f.login();
+    expect(
+        f.requests
+            .singleWhere((r) => r.path.endsWith('/switch'))
+            .headers['X-Store-Logo-SHA256'],
+        hasLength(64));
+    expect(f.session.branding?.logo, orderedEquals(logo));
   });
 
   test('combined entry skips two network reads and seeds this lease once',

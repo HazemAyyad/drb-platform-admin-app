@@ -1,4 +1,5 @@
 import 'dart:convert';
+import '../../platform/tenant_scope.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
@@ -58,6 +59,15 @@ class ImpersonationService {
       throw Exception(data['message']?.toString() ?? 'impersonationFailed'.tr);
     }
 
+    if (PlatformRuntime.installed) {
+      final selector = data['employee_view'];
+      final change = PlatformRuntime.changeEmployeeView;
+      if (selector is! String || change == null)
+        throw Exception('impersonationFailed'.tr);
+      await _stopEmployeeRuntimeServicesForImpersonation();
+      await change(selector);
+      return;
+    }
     final token = data['token']?.toString();
     if (token == null || token.isEmpty) {
       throw Exception('impersonationFailed'.tr);
@@ -189,6 +199,10 @@ class ImpersonationService {
   }
 
   static Future<void> exitToOriginal() async {
+    if (PlatformRuntime.installed) {
+      await PlatformRuntime.changeEmployeeView?.call(null);
+      return;
+    }
     final originalToken =
         FinalClasses.getStorage.read(_originalTokenKey)?.toString();
     final originalJson =
@@ -293,6 +307,11 @@ class ImpersonationService {
 
   static Future<void> loadImpersonatorInfoIfActive() async {
     if (!await isActive) return;
+    if (PlatformRuntime.installed) {
+      impersonatorDisplayName = PlatformRuntime.lease?.originalName ?? '';
+      impersonatorType = PlatformRuntime.lease?.originalType ?? 'admin';
+      return;
+    }
     impersonatorDisplayName =
         FinalClasses.getStorage.read(_originalNameKey)?.toString() ?? '';
     impersonatorType =

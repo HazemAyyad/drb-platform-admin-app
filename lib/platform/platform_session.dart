@@ -1,9 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
+import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'central_session_store.dart';
 import 'platform_environment.dart';
 import 'tenant_scope.dart';
+import 'platform_pool_stub.dart' if (dart.library.io) 'platform_pool_io.dart';
 import '../branding/store_branding.dart';
 import 'push_binding.dart';
 
@@ -104,6 +107,10 @@ class PlatformSession extends ChangeNotifier {
       : identity = identityClient ?? Dio(),
         _tenantFactory = tenantFactory ?? PlatformRuntime.createTenantClient {
     PlatformRuntime.environment = environment;
+    if (identityClient == null) configurePool(identity);
+    PlatformRuntime.transport =
+        identityClient == null ? identity.httpClientAdapter : null;
+    PlatformRuntime.changeEmployeeView = _changeEmployeeView;
     identity.options = BaseOptions(
         baseUrl: environment.identity,
         headers: {'Accept': 'application/json'},
@@ -188,10 +195,11 @@ class PlatformSession extends ChangeNotifier {
       PlatformRuntime.valid(PlatformRuntime.lease);
 
   Future<Map<String, dynamic>> _central(String method, String path,
-      {Object? data, String? token}) async {
+      {Object? data, String? token, String? logoHash}) async {
     final response = await identity.request(path,
         data: data,
         options: Options(method: method, headers: {
+          if (logoHash != null) 'X-Store-Logo-SHA256': logoHash,
           if (path.endsWith('/switch')) 'X-Store-Bootstrap': '1',
           'Authorization': (token ?? _centralToken) == null
               ? null
@@ -441,11 +449,21 @@ class PlatformSession extends ChangeNotifier {
     selected = store;
     branding = brandingCache?.forStore(store.id);
     notifyListeners();
-    final data = await _central('POST', 'stores/${store.id}/switch');
+    final logo = store.branding?.logo ?? branding?.logo;
+    final encoded = logo == null ? null : base64Encode(logo);
+    final data = await _central('POST', 'stores/${store.id}/switch',
+        logoHash: encoded == null
+            ? null
+            : sha256.convert(utf8.encode(encoded)).toString());
     final bootstrap = data.containsKey('branding')
         ? data
         : await _central('GET', 'stores/${store.id}/bootstrap');
-    branding = StoreBranding.parse(bootstrap['branding'], storeId: store.id);
+    final visual = bootstrap['branding'];
+    branding = StoreBranding.parse(
+        visual is Map && visual['reuse_logo'] == true && encoded != null
+            ? {...visual, 'logo_base64': encoded}
+            : visual,
+        storeId: store.id);
     if (branding != null) await brandingCache?.save(branding!);
     await _attach(
         store.id,
@@ -498,15 +516,44 @@ class PlatformSession extends ChangeNotifier {
             Map<String, dynamic>.from(data['support'] as Map);
       });
 
+  Future<void> _changeEmployeeView(String? selector) => _action(() async {
+        final previous = PlatformRuntime.lease;
+        if (!ready ||
+            previous == null ||
+            previous.support != null ||
+            (selector == null) == (previous.employeeView == null)) return;
+        if (selector != null &&
+            !RegExp(r'^[1-9][0-9]{0,17}\.[a-f0-9]{64}$').hasMatch(selector)) {
+          throw const FormatException('invalid_employee_view');
+        }
+        final original = localUser?['user'] as Map?;
+        final visual = branding;
+        stage = PlatformStage.changing;
+        await _clearTenant();
+        branding = visual;
+        await _attach(previous.storeId, previous.grant, previous.expiresAt,
+            employeeView: selector,
+            originalType:
+                selector == null ? null : original?['type'] as String?,
+            originalName:
+                selector == null ? null : original?['name'] as String?);
+      });
+
   Future<void> _attach(String storeId, String token, DateTime expires,
-      {Map<String, dynamic>? support}) async {
+      {Map<String, dynamic>? support,
+      String? employeeView,
+      String? originalType,
+      String? originalName}) async {
     if (!token.startsWith('rtp_') || !expires.isAfter(DateTime.now().toUtc())) {
       throw const FormatException('انتهت جلسة المحل');
     }
     final lease = TenantLease(
         storeId: storeId,
         accountId: account!['id'].toString(),
-        token: token,
+        token: employeeView == null ? token : '$token.view.$employeeView',
+        employeeView: employeeView,
+        originalType: originalType,
+        originalName: originalName,
         expiresAt: expires,
         epoch: PlatformRuntime.epoch,
         support: support);
@@ -530,7 +577,9 @@ class PlatformSession extends ChangeNotifier {
         : (await client.get('app/settings')).data as Map;
     if (!PlatformRuntime.valid(lease)) return;
     final user = profileData['user'];
-    final expectedType = selected?.role == 'employee' ? 'employee' : 'admin';
+    final expectedType = employeeView != null || selected?.role == 'employee'
+        ? 'employee'
+        : 'admin';
     if (user is! Map || user['type'] != expectedType) {
       throw const FormatException('تعذر مطابقة صلاحيات المستخدم مع المحل.');
     }
@@ -542,7 +591,7 @@ class PlatformSession extends ChangeNotifier {
     localUser = profileData;
     PlatformRuntime.branding = branding;
     PlatformRuntime.canEditBranding =
-        selected?.role == 'owner' && support == null;
+        selected?.role == 'owner' && support == null && employeeView == null;
     PlatformRuntime.userPayload = localUser;
     settings = Map<String, dynamic>.from(result);
     lease.seedRead('app/settings', settings!);
@@ -556,7 +605,9 @@ class PlatformSession extends ChangeNotifier {
     if (!PlatformRuntime.valid(lease)) return;
     stage = PlatformStage.active;
     _scheduleExpiry(lease);
-    if (lease.support == null && installedVersion != null) {
+    if (lease.support == null &&
+        employeeView == null &&
+        installedVersion != null) {
       unawaited(_recordVersion(lease));
     }
   }
@@ -609,7 +660,7 @@ class PlatformSession extends ChangeNotifier {
   Future<bool> _refreshAccess(TenantLease lease) async {
     try {
       final response = await _central('POST', 'stores/${lease.storeId}/renew',
-          data: {'store_token': lease.token});
+          data: {'store_token': lease.grant});
       if (!_sameLease(lease)) return false;
       final expiry = DateTime.tryParse('${response['expires_at']}')?.toUtc();
       if (response['store_id'] != lease.storeId ||
@@ -897,6 +948,10 @@ class PlatformSession extends ChangeNotifier {
     _storeInvitationExpiry?.cancel();
     PlatformRuntime.invalidate();
     tenant?.close(force: true);
+    if (identical(PlatformRuntime.transport, identity.httpClientAdapter)) {
+      PlatformRuntime.transport = null;
+    }
+    PlatformRuntime.changeEmployeeView = null;
     identity.close(force: true);
     super.dispose();
   }

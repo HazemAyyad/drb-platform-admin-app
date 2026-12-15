@@ -3,11 +3,14 @@ import 'package:doctorbike/features/smart_home/data/smart_home_native_service.da
 import 'package:doctorbike/features/smart_home/presentation/controllers/smart_home_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+// Home resolution is pure and should never need a live tenant or a network client.
+class _NoNetworkApi extends Fake implements SmartHomeApiService {}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   SmartHomeController controller() => SmartHomeController(
-        apiService: SmartHomeApiService(),
+        apiService: _NoNetworkApi(),
         nativeService: SmartHomeNativeService(),
       );
 

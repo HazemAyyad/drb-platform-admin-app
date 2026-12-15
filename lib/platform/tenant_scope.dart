@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:math';
 import 'package:dio/dio.dart';
 import 'platform_environment.dart';
+import 'platform_transport.dart';
 import '../branding/store_branding.dart';
 import 'employee_operation_requests.dart';
 import 'employee_support_routes.dart';
@@ -16,7 +17,12 @@ class TenantLease {
       required this.token,
       required this.expiresAt,
       required this.epoch,
+      this.employeeView,
+      this.originalType,
+      this.originalName,
       this.support});
+  final String? employeeView, originalType, originalName;
+  String get grant => token.split('.view.').first;
   final String storeId, accountId, token;
   DateTime expiresAt;
   DateTime lastRenewal = DateTime.now().toUtc();
@@ -64,6 +70,8 @@ class TenantLease {
 class PlatformRuntime {
   static PlatformEnvironment? environment;
   static TenantLease? lease;
+  static HttpClientAdapter? transport;
+  static Future<void> Function(String?)? changeEmployeeView;
   static int epoch = 0;
   static Map<String, dynamic>? userPayload;
   static StoreBranding? branding;
@@ -120,6 +128,9 @@ class PlatformRuntime {
         'POST platform-realtime/auth',
         'GET platform-support/conversations',
       ].contains('$method $path') ||
+      method == 'POST' &&
+          RegExp(r'^(?:admin/impersonate-employee|employee/impersonate)/[1-9][0-9]{0,17}$')
+              .hasMatch(path) ||
       SalesReadRoutes.allows(method, path) ||
       EmployeeOperationRequests.allows(method, path) ||
       method == 'GET' && ownsPrivateMediaPath(path) ||
@@ -135,7 +146,7 @@ class PlatformRuntime {
   static bool get installed => environment != null;
   static String get scopeKey => lease == null
       ? 'inactive_$epoch'
-      : '${environment!.storageKey}_${lease!.accountId}_${lease!.storeId}';
+      : '${environment!.storageKey}_${lease!.accountId}_${lease!.storeId}${lease!.employeeView == null ? '' : '_view_${lease!.employeeView!.split('.').first}'}';
 
   static void invalidate() {
     _realtimeSocket = null;
@@ -157,6 +168,11 @@ class PlatformRuntime {
       !captured.cancellation.isCancelled;
 
   static void bind(Dio dio, TenantLease? captured) {
+    if (transport != null &&
+        captured != null &&
+        dio.httpClientAdapter.runtimeType == transport!.runtimeType) {
+      dio.httpClientAdapter = PlatformTransport(transport!);
+    }
     dio.options.baseUrl = environment!.api;
     dio.options.followRedirects = false;
     dio.options.headers = {'Accept': 'application/json', 'lang': 'ar'};
