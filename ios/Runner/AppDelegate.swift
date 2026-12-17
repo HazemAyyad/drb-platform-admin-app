@@ -132,8 +132,12 @@ private final class DRBSmartHomeBridge {
       }
       self.devices[id] = device
       let snapshot: () -> [String: Any] = {
-        ["success": true, "code": "", "message": "", "online": device.deviceModel.isOnline,
-         "dps": device.deviceModel.dps ?? [:], "device": ["dev_id": id, "tuya_home_id": homeString]]
+        var metadata = ["dev_id": id, "tuya_home_id": homeString]
+        if let schema = device.deviceModel.schema, !schema.isEmpty {
+          metadata["schema"] = schema
+        }
+        return ["success": true, "code": "", "message": "", "online": device.deviceModel.isOnline,
+                "dps": device.deviceModel.dps ?? [:], "device": metadata]
       }
       if call.method == "getDeviceStatus" { result(snapshot()); return }
       guard let dp = args["dpId"] as? String, let dpNumber = Int(dp), dpNumber > 0,

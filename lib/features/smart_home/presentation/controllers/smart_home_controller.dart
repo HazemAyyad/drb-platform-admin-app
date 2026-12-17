@@ -1197,8 +1197,7 @@ class SmartHomeController extends GetxController {
       if (native.success) {
         final nextStatus =
             native.dps.isNotEmpty ? native.dps : loaded.lastStatus;
-        final nextMetadata =
-            native.device.isNotEmpty ? native.device : loaded.rawMetadata;
+        final nextMetadata = {...loaded.rawMetadata, ...native.device};
         merged = loaded.copyWith(
           online: native.online,
           lastStatus: nextStatus,
@@ -1642,9 +1641,7 @@ class SmartHomeController extends GetxController {
             : nextStatus,
         rawMetadata: loggedDevice?.rawMetadata.isNotEmpty == true
             ? loggedDevice!.rawMetadata
-            : (native.device.isNotEmpty
-                ? native.device
-                : controlDevice.rawMetadata),
+            : {...controlDevice.rawMetadata, ...native.device},
         primaryPowerDp: function.dpId,
         powerOn: _powerStateFromStatus(nextStatus),
       );
@@ -1846,8 +1843,7 @@ class SmartHomeController extends GetxController {
 
           final nextStatus =
               native.dps.isNotEmpty ? native.dps : device.lastStatus;
-          final nextMetadata =
-              native.device.isNotEmpty ? native.device : device.rawMetadata;
+          final nextMetadata = {...device.rawMetadata, ...native.device};
           final statusChanged = native.online != device.online ||
               !_sameStatus(nextStatus, device.lastStatus);
           final shouldPersist = statusChanged;
