@@ -3,7 +3,24 @@ import 'package:doctorbike/core/helpers/show_net_image.dart';
 
 import '../../domain/entity/check_entity.dart';
 
-// import '../../domain/entity/check_entity.dart';
+String? _checkImageReference(Object? value) {
+  final reference = asNullableString(value)?.trim();
+  if (reference == null ||
+      reference.isEmpty ||
+      const {'null', 'no image', 'no images', 'no img'}
+          .contains(reference.toLowerCase())) {
+    return null;
+  }
+  return reference;
+}
+
+String? _checkImageUrl(String? reference, String folder) {
+  if (reference == null) return null;
+  final source = reference.contains('/') || folder.isEmpty
+      ? reference
+      : '${folder.replaceFirst(RegExp(r'/+$'), '')}/$reference';
+  return ShowNetImage.getPhoto(source);
+}
 
 class NotCashedModel {
   final String status;
@@ -189,9 +206,9 @@ class CheckModel extends CheckEntity {
     required String backImg,
   }) {
     final j = Map<String, dynamic>.from(json);
-    final frontRel =
-        asNullableString(j['front_image']) ?? asNullableString(j['img']);
-    final backRel = asNullableString(j['back_image']);
+    final frontReference = _checkImageReference(j['front_image']) ??
+        _checkImageReference(j['img']);
+    final backReference = _checkImageReference(j['back_image']);
 
     return CheckModel(
       id: asInt(j['id']),
@@ -208,11 +225,8 @@ class CheckModel extends CheckEntity {
       currency: asString(j['currency']),
       checkId: asString(j['check_id']),
       bankName: asString(j['bank_name']),
-      frontImage: frontRel != null
-          ? ShowNetImage.getPhoto('$frontImg/$frontRel')
-          : null,
-      backImage:
-          backRel != null ? ShowNetImage.getPhoto('$backImg/$backRel') : null,
+      frontImage: _checkImageUrl(frontReference, frontImg),
+      backImage: _checkImageUrl(backReference, backImg),
       createdAt: parseApiDateTime(j['created_at']),
       updatedAt: parseApiDateTime(j['updated_at']),
       receivedAt:
