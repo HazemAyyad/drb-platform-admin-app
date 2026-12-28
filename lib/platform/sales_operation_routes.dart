@@ -11,6 +11,7 @@ class SalesOperationRoutes {
     'POST get/instant/sale/invoice',
     'GET instant/sale/customer-product-prices',
     'POST products/paste-suggestions',
+    'POST products/sentence-transcription',
     'GET suspended/instant/sales',
     'GET suspended/instant/sale',
     'GET suspended/instant/sale/history',

@@ -389,12 +389,14 @@ class SalesDatasource {
     String? customerId,
     String? sellerId,
     String? storeSectionId,
+    bool useAi = false,
   }) async {
     try {
       final response = await api.post(
         EndPoints.productPasteSuggestions,
         data: {
           'text': text,
+          if (useAi) 'use_ai': true,
           if (customerId != null && customerId.isNotEmpty)
             'customer_id': customerId,
           if (sellerId != null && sellerId.isNotEmpty) 'seller_id': sellerId,
@@ -426,6 +428,17 @@ class SalesDatasource {
         ),
       );
     }
+  }
+
+  Future<String> transcribeSaleSentence(String path) async {
+    final response = await api.post(
+      'products/sentence-transcription',
+      isFormData: true,
+      data: {'audio': await MultipartFile.fromFile(path, filename: 'sentence.m4a')},
+    );
+    final data = asMap(response.data);
+    if (data['status'] != 'success') throw StateError(asString(data['message']));
+    return asString(data['text']);
   }
 
   Future<void> saveProductPasteAlias({

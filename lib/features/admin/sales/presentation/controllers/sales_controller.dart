@@ -5822,10 +5822,14 @@ class SalesController extends GetxController
   Future<List<ProductPasteLineSuggestion>> suggestSaleSentence(String text) =>
       Get.find<SalesDatasource>().getProductPasteSuggestions(
         text: text,
+        useAi: true,
         customerId: pickerPersonType == 'customer' ? pickerPersonId : null,
         sellerId: pickerPersonType == 'seller' ? pickerPersonId : null,
         storeSectionId: pickerLocationSectionId.value,
       );
+
+  Future<String> transcribeSaleSentence(String path) =>
+      Get.find<SalesDatasource>().transcribeSaleSentence(path);
 
   Future<void> rememberSaleSentenceAlias(String alias, ProductModel product) =>
       Get.find<SalesDatasource>().saveProductPasteAlias(
