@@ -18,6 +18,7 @@ import '../features/auth/presentation/login/binding/login_binding.dart';
 import '../features/auth/presentation/login/views/login_screen.dart';
 import '../features/bottom_nav_bar/binding/binding.dart';
 import '../features/bottom_nav_bar/views/bottom_nav_bar_screen.dart';
+import '../features/admin/sales/presentation/widgets/new_instant_sale/lammah_button.dart';
 import '../routes/app_pages.dart';
 import '../routes/app_routes.dart';
 import 'platform_session.dart';
@@ -242,7 +243,12 @@ class _PlatformAdminAppState extends State<PlatformAdminApp> {
                                                               Icons.logout))
                                                     ])))),
                                       Expanded(
-                                          child: child ?? const SizedBox()),
+                                        child: session.ready && !session.readOnly
+                                            ? LammahWakeHost(
+                                                child: child ?? const SizedBox(),
+                                              )
+                                            : child ?? const SizedBox(),
+                                      ),
                                       if (session.ready &&
                                           !session.isSupport &&
                                           session.hasInvitationLink)

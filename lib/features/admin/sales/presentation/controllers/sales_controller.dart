@@ -2434,7 +2434,9 @@ class SalesController extends GetxController
     bumpCartRevision();
   }
 
-  void openInstantSaleCheckout({bool fromResume = false}) {
+  double? lammahCash;
+
+  void openInstantSaleCheckout({bool fromResume = false, bool lammahReview = false}) {
     final hasPackage = hasSelectedPackage;
     final hasProducts = cartLines.isNotEmpty;
 
@@ -2465,7 +2467,7 @@ class SalesController extends GetxController
 
     Get.toNamed(isAdjustmentInstantSale
         ? AppRoutes.NEWADJUSTMENTSALESCREEN
-        : AppRoutes.NEWINSTANTSALESCREEN);
+        : AppRoutes.NEWINSTANTSALESCREEN, arguments: lammahReview ? {'lammahReview': true} : null);
   }
 
   void openSalesOrderCheckout() {
@@ -4347,6 +4349,7 @@ class SalesController extends GetxController
   }
 
   void resetInstantSaleForm({bool renewFormKey = true}) {
+    lammahCash = null;
     clearActiveSuspendedSale();
     noteController.clear();
     clearInstantSaleNotes(dispose: false);

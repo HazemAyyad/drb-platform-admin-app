@@ -103,6 +103,8 @@
 	</array>
 	<key>NSCameraUsageDescription</key>
 	<string>نحتاج صلاحية لاستخدام الكاميرا لالتقاط صورة الموظف والمستندات الخاصة به عند إضافته للتطبيق.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Convert spoken product names into an editable sales draft.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>نحتاج صلاحية لاستخدام الميكروفون لتسجيل الصوت أثناء التقاط الفيديو او تسجيل الصوت.</string>
 	<key>NSContactsUsageDescription</key>

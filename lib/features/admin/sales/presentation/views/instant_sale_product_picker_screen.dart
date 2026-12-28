@@ -1,3 +1,4 @@
+import '../widgets/new_instant_sale/lammah_button.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -586,6 +587,14 @@ class _InstantSaleProductPickerScreenState
             ),
           ],
         ),
+        floatingActionButton: _usesSaleSentence && !controller.isEditingInstantSale
+            ? LammahButton(
+                sales: controller,
+                autoOpen: Get.arguments is Map &&
+                    Get.arguments['lammahWake'] == true,
+                awake: true,
+              )
+            : null,
         bottomNavigationBar: Obx(() {
           final count = controller.cartTotalPieces;
           final lines = controller.cartDistinctCount;

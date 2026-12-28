@@ -1,3 +1,5 @@
+import '../widgets/new_instant_sale/lammah_button.dart';
+import '../utils/sales_amount_format.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:get/get.dart';
@@ -29,6 +31,8 @@ class NewInstantSaleScreen extends StatefulWidget {
 }
 
 class _NewInstantSaleScreenState extends State<NewInstantSaleScreen> {
+  bool _lammahReady = false;
+
   SalesController get controller => Get.find<SalesController>();
 
   @override
@@ -83,6 +87,22 @@ class _NewInstantSaleScreenState extends State<NewInstantSaleScreen> {
           controller.activeEditInstantSaleId.value == null) {
         await controller.promptRestoreLocalInstantSaleDraft(context);
       }
+      if (!mounted) return;
+      if (args is Map && args['lammahReview'] == true) {
+        final cash = controller.lammahCash;
+        if (cash != null) {
+          final payment =
+              Get.find<PaymentController>(tag: kInstantSalePaymentTag);
+          final total = controller.totalCost.value;
+          if (cash <= total) {
+            controller.lammahCash = null;
+            payment.cashValueController.text =
+                SalesAmountFormat.display(cash < 0 ? total : cash);
+            controller.markInstantSalePaymentAmountTouched();
+          }
+        }
+      }
+      if (mounted) setState(() => _lammahReady = true);
     });
   }
 
@@ -184,6 +204,17 @@ class _NewInstantSaleScreenState extends State<NewInstantSaleScreen> {
             }),
           ],
         ),
+        floatingActionButton: _lammahReady &&
+                !controller.isAdjustmentInstantSale &&
+                !controller.isEditingInstantSale
+            ? LammahButton(
+                sales: controller,
+                payment:
+                    Get.find<PaymentController>(tag: kInstantSalePaymentTag),
+                autoOpen: Get.arguments is Map &&
+                    Get.arguments['lammahReview'] == true,
+              )
+            : null,
         body: SingleChildScrollView(
           padding: EdgeInsets.symmetric(horizontal: 24.w),
           child: Form(
