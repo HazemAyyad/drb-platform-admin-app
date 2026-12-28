@@ -1,24 +1,17 @@
-// بناء بطاقات الإحصائيات
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:get/get.dart';
-import 'package:intl/intl.dart';
+import 'package:intl/intl.dart' show DateFormat, NumberFormat;
 
 import '../../../../../core/services/theme_service.dart';
 import '../../../../../core/utils/app_colors.dart';
-import '../../../../../core/utils/assets_manger.dart';
 import '../../../../../routes/app_routes.dart';
 import '../../../../admin/employee_section/data/models/employee_attendance_history_model.dart';
 import '../../../../admin/employee_section/presentation/controllers/attendance_history_controller.dart';
 import '../controllers/employee_dashbord_controller.dart';
 
 class EmployeeHomeStatisticsCard extends GetView<EmployeeDashbordController> {
-  const EmployeeHomeStatisticsCard({Key? key}) : super(key: key);
-
-  static String _hoursSubtitle(String raw) {
-    final n = int.tryParse(raw.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
-    return n > 10 ? 'hour'.tr : 'hours'.tr;
-  }
+  const EmployeeHomeStatisticsCard({super.key});
 
   static String? _formatClock(DateTime? value) {
     if (value == null) return null;
@@ -48,11 +41,11 @@ class EmployeeHomeStatisticsCard extends GetView<EmployeeDashbordController> {
         Padding(
           padding: EdgeInsets.fromLTRB(14.w, 13.h, 14.w, 8.h),
           child: Row(children: [
-            Icon(Icons.bar_chart_rounded,
+            Icon(Icons.schedule_rounded,
                 color: AppColors.operationalPurple, size: 22.sp),
             SizedBox(width: 7.w),
             Text(
-              'ملخصي اليوم',
+              'employeeTodayShift'.tr,
               style: TextStyle(
                 fontSize: 17.sp,
                 fontWeight: FontWeight.w900,
@@ -63,70 +56,21 @@ class EmployeeHomeStatisticsCard extends GetView<EmployeeDashbordController> {
             ),
           ]),
         ),
-        GetBuilder<EmployeeDashbordController>(builder: (c) {
-          final data = c.employeeData.value;
-          final tiles = <Widget>[
-            _SummaryStat(
-              title: 'workingHours',
-              iconAsset: AssetsManager.doneIcon,
-              value: data?.totalWorkHours ?? '0',
-              subtitle:
-                  data == null ? null : _hoursSubtitle(data.numberOfWorkHours),
-              formatNumber: false,
+        Padding(
+          padding: EdgeInsets.fromLTRB(10.w, 0, 10.w, 10.h),
+          child: Obx(
+            () => _CompactAttendanceStrip(
+              day: controller.todayAttendance.value,
+              inside: controller.isAttendanceInside,
+              loading: controller.todayAttendanceLoading.value,
+              startTime: controller.startTime,
+              formatClock: _formatClock,
             ),
-            _SummaryStat(
-              title: 'hourlyRate',
-              iconAsset: AssetsManager.moneyIcon,
-              value: data?.hourWorkPrice.toString() ?? '0',
-              subtitle: 'currency',
-            ),
-            _SummaryStat(
-              title: 'advancesAndDebts',
-              iconAsset: AssetsManager.cashIcon,
-              value: data?.debts ?? '0',
-              subtitle: 'currency',
-            ),
-            _SummaryStat(
-              title: 'remainingBalance',
-              iconAsset: AssetsManager.cashIcon,
-              value: data?.salary.toString() ?? '0',
-              subtitle: 'currency',
-            ),
-            _SummaryStat(
-              title: 'points',
-              iconAsset: AssetsManager.cashIcon4,
-              value: data?.points ?? '0',
-              subtitle: 'point',
-              formatNumber: false,
-            ),
-          ];
-          return SizedBox(
-            height: 72.h,
-            child: Padding(
-              padding: EdgeInsets.symmetric(horizontal: 5.w),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: List.generate(tiles.length, (index) {
-                  return Expanded(
-                    child: Container(
-                      decoration: index == tiles.length - 1
-                          ? null
-                          : BoxDecoration(
-                              border: BorderDirectional(
-                                end: BorderSide(
-                                  color: AppColors.operationalPurple
-                                      .withValues(alpha: .16),
-                                ),
-                              ),
-                            ),
-                      child: tiles[index],
-                    ),
-                  );
-                }),
-              ),
-            ),
-          );
-        }),
+          ),
+        ),
+        Divider(height: 18.h, color: AppColors.operationalCardBorder),
+        const _MonthlyPayrollSection(),
+        Divider(height: 18.h, color: AppColors.operationalCardBorder),
         Obx(() {
           final summary = controller.employeeData.value?.todayTasksSummary;
           final total = summary?.total ?? 0;
@@ -173,99 +117,72 @@ class EmployeeHomeStatisticsCard extends GetView<EmployeeDashbordController> {
             ),
           );
         }),
-        Divider(height: 18.h, color: AppColors.operationalCardBorder),
-        Padding(
-          padding: EdgeInsets.fromLTRB(10.w, 0, 10.w, 10.h),
-          child: Obx(
-            () => _CompactAttendanceStrip(
-              day: controller.todayAttendance.value,
-              inside: controller.isAttendanceInside,
-              loading: controller.todayAttendanceLoading.value,
-              elapsed: controller.elapsed.value,
-              isStartWork: controller.isStartWork,
-              startTime: controller.startTime,
-              formatClock: _formatClock,
-            ),
-          ),
-        ),
       ]),
     );
   }
 }
 
-class _SummaryStat extends StatelessWidget {
-  const _SummaryStat({
-    required this.title,
-    required this.iconAsset,
-    required this.value,
-    this.subtitle,
-    this.formatNumber = true,
-  });
-
-  final String title;
-  final String iconAsset;
-  final String value;
-  final String? subtitle;
-  final bool formatNumber;
-
-  String get displayValue {
-    if (!formatNumber) return value;
-    final number = double.tryParse(value.replaceAll(',', ''));
-    return number == null ? value : NumberFormat('#,###.##').format(number);
-  }
+class _MonthlyPayrollSection extends GetView<EmployeeDashbordController> {
+  const _MonthlyPayrollSection();
 
   @override
   Widget build(BuildContext context) {
-    final shortTitle = <String, String>{
-          'workingHours': 'ساعات العمل',
-          'hourlyRate': 'سعر الساعة',
-          'advancesAndDebts': 'السلف والديون',
-          'remainingBalance': 'الرصيد',
-          'points': 'النقاط',
-        }[title] ??
-        title.tr;
+    final theme = Theme.of(context).textTheme;
+    final money = NumberFormat('#,##0.00', Get.locale?.toString());
     return Padding(
-      padding: EdgeInsets.symmetric(horizontal: 3.w, vertical: 4.h),
-      child: Column(children: [
-        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-          Image.asset(iconAsset, width: 13.w, height: 13.w),
-          SizedBox(width: 2.w),
-          Flexible(
-            child: Text(
-              shortTitle,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 7.5.sp,
-                height: 1.1,
-                fontWeight: FontWeight.w700,
-                color: ThemeService.isDark.value
-                    ? Colors.white70
-                    : AppColors.operationalNavy,
+      padding: EdgeInsets.symmetric(horizontal: 14.w),
+      child: Obx(() {
+        final payroll = controller.employeeData.value?.monthlyPayroll;
+        final rows = payroll == null
+            ? <(String, String)>[]
+            : [
+                (
+                  'employeeMonthWorked'.tr,
+                  AttendanceHistoryController.formatMinutes(
+                      payroll.workedMinutes)
+                ),
+                (
+                  (payroll.issued ? 'employeeGrossPay' : 'employeeEstimatedPay')
+                      .tr,
+                  money.format(payroll.grossEntitlement)
+                ),
+                ('employeePayrollAdvances'.tr, money.format(payroll.advances)),
+                ('employeePayrollPaid'.tr, money.format(payroll.paid)),
+                (
+                  'employeePayrollRemaining'.tr,
+                  money.format(payroll.remaining)
+                ),
+              ];
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(children: [
+              Icon(Icons.payments_outlined,
+                  color: AppColors.operationalPurple, size: 20.sp),
+              SizedBox(width: 7.w),
+              Expanded(
+                child: Text('employeeMonthlyPayroll'.tr,
+                    style: theme.titleMedium
+                        ?.copyWith(fontWeight: FontWeight.bold)),
               ),
-            ),
-          ),
-        ]),
-        const Spacer(),
-        FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Text(
-            displayValue,
-            style: TextStyle(
-              fontSize: 14.sp,
-              fontWeight: FontWeight.w900,
-              color: AppColors.operationalPurple,
-            ),
-          ),
-        ),
-        if (subtitle != null)
-          Text(
-            subtitle!.tr,
-            maxLines: 1,
-            style: TextStyle(fontSize: 7.sp, color: AppColors.customGreyColor5),
-          ),
-      ]),
+              if (payroll != null)
+                Text(payroll.month, textDirection: TextDirection.ltr),
+            ]),
+            SizedBox(height: 6.h),
+            if (payroll == null)
+              Text('employeePayrollUnavailable'.tr, style: theme.bodySmall)
+            else
+              for (final (label, value) in rows)
+                Padding(
+                  padding: EdgeInsets.symmetric(vertical: 3.h),
+                  child: Row(children: [
+                    Expanded(child: Text(label, style: theme.bodySmall)),
+                    Text(value, style: theme.bodyMedium),
+                  ]),
+                ),
+          ],
+        );
+      }),
     );
   }
 }
@@ -275,8 +192,6 @@ class _CompactAttendanceStrip extends StatelessWidget {
     required this.day,
     required this.inside,
     required this.loading,
-    required this.elapsed,
-    required this.isStartWork,
     required this.startTime,
     required this.formatClock,
   });
@@ -284,8 +199,6 @@ class _CompactAttendanceStrip extends StatelessWidget {
   final EmployeeAttendanceDay? day;
   final bool inside;
   final bool loading;
-  final Duration elapsed;
-  final bool isStartWork;
   final DateTime? startTime;
   final String? Function(DateTime?) formatClock;
 
@@ -326,14 +239,6 @@ class _CompactAttendanceStrip extends StatelessWidget {
     final checkInLabel = formatClock(checkIn);
 
     if (inside) {
-      Duration live = elapsed;
-      if (!isStartWork && checkIn != null) {
-        live = DateTime.now().difference(checkIn);
-      }
-      final h = live.inHours.toString().padLeft(2, '0');
-      final m = (live.inMinutes % 60).toString().padLeft(2, '0');
-      final s = (live.inSeconds % 60).toString().padLeft(2, '0');
-
       return Container(
         padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 8.h),
         decoration: _cardDecoration(accent: Colors.green.shade200),
@@ -353,7 +258,10 @@ class _CompactAttendanceStrip extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    '$h:$m:$s',
+                    day == null
+                        ? '—'
+                        : AttendanceHistoryController.formatMinutes(
+                            day!.actualWorkedMinutes),
                     style: theme.titleMedium?.copyWith(
                       fontSize: 16.sp,
                       fontWeight: FontWeight.w800,
@@ -368,8 +276,10 @@ class _CompactAttendanceStrip extends StatelessWidget {
                       if (checkInLabel != null)
                         '${'firstCheckInLabel'.tr} $checkInLabel',
                       'stillInside'.tr,
+                      if (day != null && day!.expectedWorkMinutes > 0)
+                        '${'employeeShiftRequired'.tr} ${AttendanceHistoryController.formatMinutes(day!.expectedWorkMinutes)}',
                     ].join(' · '),
-                    maxLines: 1,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: theme.bodySmall?.copyWith(
                       fontSize: 10.sp,
@@ -409,7 +319,10 @@ class _CompactAttendanceStrip extends StatelessWidget {
       );
     }
 
-    if (day != null) {
+    if (day != null &&
+        (checkIn != null ||
+            day!.lastCheckOut != null ||
+            day!.actualWorkedMinutes > 0)) {
       final checkOut = day!.lastCheckOut ?? day!.lastCheckOutServer;
       final checkOutLabel = formatClock(checkOut);
       return Container(
@@ -429,7 +342,7 @@ class _CompactAttendanceStrip extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'todayAttendanceTitle'.tr,
+                    day!.attendanceStatusLabel ?? 'todayAttendanceTitle'.tr,
                     style: theme.labelMedium?.copyWith(
                       fontSize: 11.sp,
                       fontWeight: FontWeight.w700,
@@ -442,7 +355,9 @@ class _CompactAttendanceStrip extends StatelessWidget {
                       if (checkInLabel != null) checkInLabel,
                       if (checkOutLabel != null) '→ $checkOutLabel',
                       AttendanceHistoryController.formatMinutes(
-                          day!.workedMinutes),
+                          day!.actualWorkedMinutes),
+                      if (day!.expectedWorkMinutes > 0)
+                        '${'employeeShiftRequired'.tr} ${AttendanceHistoryController.formatMinutes(day!.expectedWorkMinutes)}',
                     ].join(' · '),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
@@ -474,7 +389,9 @@ class _CompactAttendanceStrip extends StatelessWidget {
                   size: 18.sp, color: Colors.green.shade700),
               SizedBox(width: 6.w),
               Text(
-                'startWork'.tr,
+                day?.isWeeklyOff == true
+                    ? '${day!.attendanceStatusLabel ?? ''} · ${'startWork'.tr}'
+                    : 'startWork'.tr,
                 style: theme.labelLarge?.copyWith(
                   fontSize: 12.sp,
                   fontWeight: FontWeight.w700,

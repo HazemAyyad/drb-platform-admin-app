@@ -22,6 +22,7 @@ class DashbordEmployeeDetailsModel {
   final List<String> weeklyDaysOff;
   final Map<String, int> dashboardBadges;
   final String employeeImage;
+  final EmployeeMonthlyPayroll? monthlyPayroll;
 
   DashbordEmployeeDetailsModel({
     required this.id,
@@ -42,6 +43,7 @@ class DashbordEmployeeDetailsModel {
     this.weeklyDaysOff = const [],
     this.dashboardBadges = const {},
     this.employeeImage = '',
+    this.monthlyPayroll,
   });
 
   factory DashbordEmployeeDetailsModel.fromJson(Map<String, dynamic> json) {
@@ -75,6 +77,8 @@ class DashbordEmployeeDetailsModel {
       ),
       weeklyDaysOff: asStringList(json['weekly_days_off']),
       dashboardBadges: _parseDashboardBadges(json['dashboard_badges']),
+      monthlyPayroll:
+          EmployeeMonthlyPayroll.fromJson(asMap(json['monthly_payroll'])),
       employeeImage: rawEmployeeImage == null
           ? ''
           : ShowNetImage.getPhoto(rawEmployeeImage),
@@ -437,4 +441,39 @@ class Task {
   }
 
   String get calendarDayKey => TaskRecurrenceRules.dateKeyFrom(startTime);
+}
+
+class EmployeeMonthlyPayroll {
+  const EmployeeMonthlyPayroll({
+    required this.month,
+    required this.workedMinutes,
+    required this.grossEntitlement,
+    required this.advances,
+    required this.paid,
+    required this.remaining,
+    required this.issued,
+  });
+
+  final String month;
+  final int workedMinutes;
+  final double grossEntitlement;
+  final double advances;
+  final double paid;
+  final double remaining;
+  final bool issued;
+
+  static EmployeeMonthlyPayroll? fromJson(Map<String, dynamic> json) {
+    final month = asString(json['month']);
+    if (month.isEmpty) return null;
+
+    return EmployeeMonthlyPayroll(
+      month: month,
+      workedMinutes: asInt(json['worked_minutes']),
+      grossEntitlement: asDouble(json['gross_entitlement']),
+      advances: asDouble(json['advances']),
+      paid: asDouble(json['paid']),
+      remaining: asDouble(json['remaining']),
+      issued: asBool(json['issued']),
+    );
+  }
 }

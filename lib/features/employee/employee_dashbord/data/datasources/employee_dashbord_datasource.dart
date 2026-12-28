@@ -47,7 +47,10 @@ class EmployeeDashbordDatasource {
     final captured = PlatformRuntime.lease;
     final local = PlatformRuntime.userPayload?['user'];
     try {
-      final response = await api.get(EndPoints.employeeHomeData);
+      final response = await api.get(
+        EndPoints.employeeHomeData,
+        queryParameters: const {'include_monthly_payroll': 1},
+      );
       final raw = response.data;
       if (PlatformRuntime.installed) {
         final details = raw is Map ? raw['employee_details'] : null;

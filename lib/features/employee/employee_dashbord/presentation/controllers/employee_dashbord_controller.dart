@@ -955,6 +955,7 @@ class EmployeeDashbordController extends GetxController
       weeklyDaysOff: result.weeklyDaysOff,
       dashboardBadges: result.dashboardBadges,
       employeeImage: result.employeeImage,
+      monthlyPayroll: result.monthlyPayroll,
     );
     isLoading(false);
     _allTasksRaw
