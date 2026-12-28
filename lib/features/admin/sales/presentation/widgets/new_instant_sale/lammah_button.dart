@@ -46,12 +46,18 @@ final _lammahWake = RegExp(r'^يا\s+لماح(?=\s|$)');
 final _lammahButtons = <_LammahButtonState>{};
 final _lammahPanelOpen = ValueNotifier(false);
 final _speech = SpeechToText();
+const _traceLammah = bool.fromEnvironment('LAMMAH_TRACE');
+
+void _trace(String message) {
+  if (_traceLammah) debugPrint('[Lammah] $message');
+}
+
 ValueChanged<String>? _speechStatus;
-VoidCallback? _speechError;
+ValueChanged<String>? _speechError;
 
 Future<bool> _initializeSpeech() => _speech.initialize(
       onStatus: (status) => _speechStatus?.call(status),
-      onError: (_) => _speechError?.call(),
+      onError: (error) => _speechError?.call(error.errorMsg),
     );
 
 Future<bool> initializeSaleSpeech({
@@ -59,7 +65,7 @@ Future<bool> initializeSaleSpeech({
   required VoidCallback onError,
 }) {
   _speechStatus = onStatus;
-  _speechError = onError;
+  _speechError = (_) => onError();
   return _initializeSpeech();
 }
 
@@ -89,6 +95,9 @@ class _LammahWakeHostState extends State<LammahWakeHost>
   bool _foreground = true;
   bool _opening = false;
   bool _enabled = true;
+  bool _wakeUnavailable = false;
+  bool _wakeOnDevice = true;
+  int _wakeFailures = 0;
   String? _locale;
   bool _greeted = false;
   bool _summoning = false;
@@ -144,14 +153,49 @@ class _LammahWakeHostState extends State<LammahWakeHost>
     if (_canListen) _retry = Timer(delay, _listenForWake);
   }
 
+  void _disableWake() {
+    _retry?.cancel();
+    setState(() {
+      _enabled = false;
+      _wakeUnavailable = true;
+    });
+  }
+
   Future<void> _listenForWake() async {
     if (!_canListen || _speech.isListening) return;
     _speechStatus = (status) {
       if (status == SpeechToText.doneStatus) _schedule();
     };
-    _speechError = () => _schedule(const Duration(seconds: 2));
+    _speechError = (error) {
+      if (!_canListen) return;
+      _trace('wake error: $error (onDevice=$_wakeOnDevice)');
+      final languageUnavailable = const {
+        'error_language_not_supported',
+        'error_language_unavailable',
+      }.contains(error);
+      if (languageUnavailable && _wakeOnDevice) {
+        // Use the same Android recognition mode as the sales panel.
+        _wakeOnDevice = false;
+        _trace('wake: switching to Android speech service');
+        _schedule(const Duration(seconds: 1));
+      } else if (languageUnavailable || error == 'error_permission') {
+        _disableWake();
+      } else if (error == 'error_no_match' || error == 'error_speech_timeout') {
+        _wakeFailures = 0;
+        _schedule();
+      } else if (++_wakeFailures >= 3) {
+        _disableWake();
+      } else {
+        _schedule(Duration(seconds: 2 * _wakeFailures));
+      }
+    };
     try {
-      if (!await _initializeSpeech() || !_canListen) return;
+      final ready = await _initializeSpeech();
+      if (!_canListen) return;
+      if (!ready) {
+        _disableWake();
+        return;
+      }
       if (_locale == null) {
         final arabic = (await _speech.locales())
             .where((locale) => locale.localeId.toLowerCase().startsWith('ar'));
@@ -170,19 +214,26 @@ class _LammahWakeHostState extends State<LammahWakeHost>
       await _speech.listen(
         listenOptions: SpeechListenOptions(
           localeId: _locale!,
-          onDevice: true,
+          onDevice: _wakeOnDevice,
           partialResults: true,
         ),
         onResult: (result) {
+          _wakeFailures = 0;
           if (_canListen &&
               _lammahWake
                   .hasMatch(normalizeLammahSpeech(result.recognizedWords))) {
             unawaited(_open(byVoice: true));
+            _trace('wake phrase matched');
           }
         },
       );
     } catch (_) {
-      _schedule(const Duration(seconds: 5));
+      if (!_canListen) return;
+      if (++_wakeFailures >= 3) {
+        _disableWake();
+      } else {
+        _schedule(const Duration(seconds: 5));
+      }
     }
   }
 
@@ -269,11 +320,19 @@ class _LammahWakeHostState extends State<LammahWakeHost>
                   bottom: MediaQuery.paddingOf(context).bottom + 72,
                   child: Semantics(
                     button: true,
-                    label: _enabled ? 'لمّاح' : 'لمّاح، النداء متوقف',
+                    label: _wakeUnavailable
+                        ? 'لمّاح، النداء الصوتي غير متاح'
+                        : _enabled
+                            ? 'لمّاح'
+                            : 'لمّاح، النداء متوقف',
                     child: GestureDetector(
                       onTap: () => unawaited(_open()),
                       onLongPress: () {
-                        setState(() => _enabled = !_enabled);
+                        setState(() {
+                          _enabled = !_enabled;
+                          _wakeUnavailable = false;
+                          _wakeFailures = 0;
+                        });
                         if (_enabled) {
                           _schedule();
                         } else if (!_opening && !_lammahPanelOpen.value) {
@@ -593,6 +652,7 @@ class _LammahPanelState extends State<_LammahPanel> {
   }
 
   void _say(String message) {
+    _trace('response: $message');
     if (_active) setState(() => _message = message);
   }
 
@@ -617,7 +677,8 @@ class _LammahPanelState extends State<_LammahPanel> {
           });
         }
       };
-      _speechError = () {
+      _speechError = (error) {
+        _trace('command speech error: $error');
         if (_active && !_handledFinal) {
           setState(() {
             _listening = false;
@@ -679,6 +740,7 @@ class _LammahPanelState extends State<_LammahPanel> {
         onResult: (result) {
           if (!_active || _handledFinal) return;
           final words = result.recognizedWords;
+          _trace('${result.finalResult ? 'final' : 'partial'}: $words');
           setState(() => _transcript = _utterance = words);
           final trigger =
               RegExp(r'\s+رش[ّ]?ح\s+المنتجات[.!؟،]*$').firstMatch(words);
@@ -1042,6 +1104,8 @@ class _LammahPanelState extends State<_LammahPanel> {
   }
 
   void _offer(String question, List<_Choice> options) {
+    _trace(
+        'choices: $question ${options.map((option) => option.label).join(' | ')}');
     if (_active)
       setState(() {
         _message = question;
