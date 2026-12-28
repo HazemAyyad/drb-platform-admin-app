@@ -79,6 +79,11 @@ class _PlatformAdminAppState extends State<PlatformAdminApp> {
             session.ready || session.stage == PlatformStage.unavailable
                 ? session.branding
                 : null;
+        final localAccount = session.localUser?['user'];
+        final employeeName =
+            (localAccount is Map ? localAccount['name'] : null)?.toString() ??
+                session.account?['name']?.toString() ??
+                '';
         final view = View.of(context);
         final logical = view.physicalSize / view.devicePixelRatio;
         return ScreenUtilInit(
@@ -245,6 +250,7 @@ class _PlatformAdminAppState extends State<PlatformAdminApp> {
                                       Expanded(
                                         child: session.ready && !session.readOnly
                                             ? LammahWakeHost(
+                                                employeeName: employeeName,
                                                 child: child ?? const SizedBox(),
                                               )
                                             : child ?? const SizedBox(),

@@ -11,6 +11,7 @@ import '../../../data/datasources/sales_datasources.dart';
 import '../../../data/models/product_model.dart';
 import '../../controllers/sales_controller.dart';
 import '../../utils/sales_amount_format.dart';
+import 'lammah_button.dart';
 
 typedef SaleSentenceSelection = ({
   ProductModel product,
@@ -22,10 +23,13 @@ Future<List<SaleSentenceSelection>?> showSaleSentenceDialog(
   BuildContext context,
   SalesController sales,
 ) =>
-    showDialog<List<SaleSentenceSelection>>(
-      context: context,
-      builder: (_) => _SaleSentenceDialog(sales: sales),
-    );
+    withSaleSpeechFocus(() {
+      if (!context.mounted) return Future.value(null);
+      return showDialog<List<SaleSentenceSelection>>(
+        context: context,
+        builder: (_) => _SaleSentenceDialog(sales: sales),
+      );
+    });
 
 class _SaleSentenceDialog extends StatefulWidget {
   const _SaleSentenceDialog({required this.sales});
@@ -90,7 +94,7 @@ class _SaleSentenceDialogState extends State<_SaleSentenceDialog> {
     });
     try {
       final speech = _speech ??= SpeechToText();
-      final ready = await speech.initialize(
+      final ready = await initializeSaleSpeech(
         onStatus: (status) {
           if (_active &&
               _recording &&
@@ -99,7 +103,7 @@ class _SaleSentenceDialogState extends State<_SaleSentenceDialog> {
             setState(() => _recording = false);
           }
         },
-        onError: (_) {
+        onError: () {
           if (_active && !_voiceSubmitting) {
             setState(() {
               _recording = false;
@@ -247,7 +251,8 @@ class _SaleSentenceDialogState extends State<_SaleSentenceDialog> {
               for (final suggestion in line.suggestions)
                 ListTile(
                   contentPadding: EdgeInsets.zero,
-                  leading: Icon(selected?.id == suggestion.product.id
+                  leading: SaleSuggestionThumbnail(product: suggestion.product),
+                  trailing: Icon(selected?.id == suggestion.product.id
                       ? Icons.radio_button_checked
                       : Icons.radio_button_unchecked),
                   title: Text(suggestion.product.nameAr),

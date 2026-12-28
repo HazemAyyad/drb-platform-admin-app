@@ -1,14 +1,18 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:speech_to_text/speech_to_text.dart';
 
 import '../../../../../../core/services/admin_section_permissions.dart';
+import '../../../../../../core/helpers/product_priority_image.dart';
 import '../../../../../../platform/tenant_scope.dart';
 import '../../../../../../routes/app_routes.dart';
+import '../../../data/datasources/sales_datasources.dart';
 import '../../../data/models/product_model.dart';
 import '../../controllers/sales_controller.dart';
 import '../../utils/sales_amount_format.dart';
@@ -30,6 +34,14 @@ String normalizeLammahSpeech(String value) {
 bool isLammahConfirmation(String value) =>
     normalizeLammahSpeech(value) == 'اكد البيع';
 
+List<String> splitLammahCommands(String speech) => speech
+    .split(RegExp(
+      r'(?:[،؛,;]+\s*|\s+و\s*)(?=(?:اختار\s+)?(?:الزبون|زبون|الدفع|دفع|[اإ]تمام الفاتورة|اعرض الملخص|شيل|احذف|خل[ّ]?ي)\s|(?:[اإ]تمام الفاتورة|اعرض الملخص)[.!؟]?$)',
+    ))
+    .map((part) => part.trim())
+    .where((part) => part.isNotEmpty)
+    .toList();
+
 final _lammahWake = RegExp(r'^يا\s+لماح(?=\s|$)');
 final _lammahButtons = <_LammahButtonState>{};
 final _lammahPanelOpen = ValueNotifier(false);
@@ -42,9 +54,30 @@ Future<bool> _initializeSpeech() => _speech.initialize(
       onError: (_) => _speechError?.call(),
     );
 
+Future<bool> initializeSaleSpeech({
+  required ValueChanged<String> onStatus,
+  required VoidCallback onError,
+}) {
+  _speechStatus = onStatus;
+  _speechError = onError;
+  return _initializeSpeech();
+}
+
+Future<T> withSaleSpeechFocus<T>(Future<T> Function() action) async {
+  _lammahPanelOpen.value = true;
+  try {
+    await _speech.cancel();
+    return await action();
+  } finally {
+    _lammahPanelOpen.value = false;
+  }
+}
+
 class LammahWakeHost extends StatefulWidget {
-  const LammahWakeHost({super.key, required this.child});
+  const LammahWakeHost(
+      {super.key, required this.child, required this.employeeName});
   final Widget child;
+  final String employeeName;
 
   @override
   State<LammahWakeHost> createState() => _LammahWakeHostState();
@@ -57,6 +90,9 @@ class _LammahWakeHostState extends State<LammahWakeHost>
   bool _opening = false;
   bool _enabled = true;
   String? _locale;
+  bool _greeted = false;
+  bool _summoning = false;
+  static const _entranceTime = Duration(milliseconds: 720);
 
   bool get _available =>
       !kIsWeb &&
@@ -141,7 +177,7 @@ class _LammahWakeHostState extends State<LammahWakeHost>
           if (_canListen &&
               _lammahWake
                   .hasMatch(normalizeLammahSpeech(result.recognizedWords))) {
-            unawaited(_open());
+            unawaited(_open(byVoice: true));
           }
         },
       );
@@ -150,17 +186,25 @@ class _LammahWakeHostState extends State<LammahWakeHost>
     }
   }
 
-  Future<void> _open() async {
+  Future<void> _open({bool byVoice = false}) async {
     if (!_available || _opening || _lammahPanelOpen.value) return;
     _opening = true;
     _retry?.cancel();
     try {
       await _speech.cancel();
       if (!mounted) return;
+      final greeting = byVoice && !_greeted ? _greet() : null;
+      if (byVoice) {
+        setState(() => _summoning = true);
+        await Future<void>.delayed(_entranceTime);
+        if (!mounted) return;
+        setState(() => _summoning = false);
+        if (!_foreground) return;
+      }
       for (final button in _lammahButtons.toList().reversed) {
         if (button.mounted &&
             ModalRoute.of(button.context)?.isCurrent == true) {
-          await button._open(awake: true);
+          await button._open(awake: true, greeting: greeting);
           return;
         }
       }
@@ -192,6 +236,24 @@ class _LammahWakeHostState extends State<LammahWakeHost>
     }
   }
 
+  Future<void> _greet() async {
+    _greeted = true;
+    final name = widget.employeeName.trim();
+    final greeting =
+        'شبيك لبيك، لمّاح بين إيديك${name.isEmpty ? '' : ' يا $name'}';
+    try {
+      await const MethodChannel('drb/lammah_voice')
+          .invokeMethod<bool>('speak', greeting)
+          .timeout(const Duration(seconds: 8));
+    } on PlatformException {
+      return;
+    } on MissingPluginException {
+      return;
+    } on TimeoutException {
+      return;
+    }
+  }
+
   @override
   Widget build(BuildContext context) => !_available
       ? widget.child
@@ -209,7 +271,7 @@ class _LammahWakeHostState extends State<LammahWakeHost>
                     button: true,
                     label: _enabled ? 'لمّاح' : 'لمّاح، النداء متوقف',
                     child: GestureDetector(
-                      onTap: _open,
+                      onTap: () => unawaited(_open()),
                       onLongPress: () {
                         setState(() => _enabled = !_enabled);
                         if (_enabled) {
@@ -220,6 +282,54 @@ class _LammahWakeHostState extends State<LammahWakeHost>
                         }
                       },
                       child: _RobotBadge(size: 64, listening: _enabled),
+                    ),
+                  ),
+                ),
+              if (_summoning)
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: TweenAnimationBuilder<double>(
+                      tween: Tween(begin: 0, end: 1),
+                      duration: _entranceTime,
+                      builder: (context, t, robot) => Center(
+                        child: SizedBox(
+                          width: 200,
+                          height: 210,
+                          child: Stack(
+                            alignment: Alignment.bottomCenter,
+                            children: [
+                              const Text('🪔', style: TextStyle(fontSize: 48)),
+                              for (var i = 0; i < 7; i++)
+                                Transform.translate(
+                                  offset: Offset(
+                                    math.cos(t * 9 + i) * (15 + t * 55),
+                                    -30 - t * (45 + i * 11),
+                                  ),
+                                  child: Icon(
+                                    Icons.auto_awesome,
+                                    size: 12 + i.toDouble(),
+                                    color: const Color(0xff37bfff).withValues(
+                                        alpha: math.sin(t * math.pi)),
+                                  ),
+                                ),
+                              Transform.translate(
+                                offset: Offset(
+                                  math.sin(t * 2 * math.pi) * 35 * (1 - t),
+                                  -25 - 85 * Curves.easeOut.transform(t),
+                                ),
+                                child: Transform.rotate(
+                                  angle: t * math.pi * 2,
+                                  child: Transform.scale(
+                                    scale: .15 + .85 * t,
+                                    child: robot,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      child: const _RobotBadge(size: 95, listening: true),
                     ),
                   ),
                 ),
@@ -293,7 +403,7 @@ class _LammahButtonState extends State<LammahButton> {
     super.dispose();
   }
 
-  Future<void> _open({bool awake = false}) async {
+  Future<void> _open({bool awake = false, Future<void>? greeting}) async {
     if (_lammahPanelOpen.value) return;
     _lammahPanelOpen.value = true;
     try {
@@ -308,6 +418,7 @@ class _LammahButtonState extends State<LammahButton> {
           payment: widget.payment,
           reviewOnOpen: widget.autoOpen && !widget.awake,
           awake: awake,
+          greeting: greeting,
         ),
       );
     } finally {
@@ -399,7 +510,11 @@ class _RobotBadgeState extends State<_RobotBadge>
       );
 }
 
-typedef _Choice = ({String label, Future<void> Function() select});
+typedef _Choice = ({
+  String label,
+  ProductModel? product,
+  Future<void> Function() select,
+});
 
 class _LammahPanel extends StatefulWidget {
   const _LammahPanel({
@@ -407,12 +522,14 @@ class _LammahPanel extends StatefulWidget {
     required this.hostContext,
     required this.reviewOnOpen,
     required this.awake,
+    this.greeting,
     this.payment,
   });
   final SalesController sales;
   final BuildContext hostContext;
   final bool reviewOnOpen;
   final bool awake;
+  final Future<void>? greeting;
   final PaymentController? payment;
 
   @override
@@ -429,11 +546,14 @@ class _LammahPanelState extends State<_LammahPanel> {
   bool _wakeReceived = false;
   bool _handledFinal = false;
   bool _handsFree = false;
+  bool _canRecoverTranscript = false;
+  String _utterance = '';
   Timer? _restart;
   String? _localeId;
   double? _floor;
   String _transcript = '';
   String _message = 'اضغط الميكروفون وناديني «يا لمّاح».';
+  ProductModel? _recentProduct;
   Object? _review;
 
   static final _customer = RegExp(r'^(?:اختار\s+)?(?:ال)?زبون\s+(.+)$');
@@ -451,12 +571,17 @@ class _LammahPanelState extends State<_LammahPanel> {
   void initState() {
     super.initState();
     _wakeReceived = widget.awake;
+    _busy = widget.greeting != null;
     if (widget.awake) _message = 'سامعك. احكي الأمر.';
     if (widget.reviewOnOpen) {
       _message = 'الفاتورة جاهزة للمراجعة. قل «يا لمّاح، اعرض الملخص».';
     }
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_active) unawaited(_listen());
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      await widget.greeting;
+      if (_active) {
+        setState(() => _busy = false);
+        unawaited(_listen());
+      }
     });
   }
 
@@ -484,14 +609,25 @@ class _LammahPanelState extends State<_LammahPanel> {
     try {
       _speechStatus = (status) {
         if (_active && status == SpeechToText.doneStatus) {
-          setState(() => _listening = false);
+          setState(() {
+            _listening = false;
+            if (!_handledFinal && _utterance.trim().isNotEmpty) {
+              _canRecoverTranscript = true;
+            }
+          });
         }
       };
       _speechError = () {
         if (_active && !_handledFinal) {
-          setState(() => _listening = false);
+          setState(() {
+            _listening = false;
+            _busy = false;
+            _canRecoverTranscript = _utterance.trim().isNotEmpty;
+          });
           if (_choices.isEmpty) {
-            _say('ما التقطت الأمر. جرّب تحكي مرة ثانية.');
+            _say(_canRecoverTranscript
+                ? 'وقف التفريغ. راجع النص أو جرّب تحكي مرة ثانية.'
+                : 'ما التقطت الأمر. جرّب تحكي مرة ثانية.');
           }
         }
       };
@@ -519,6 +655,8 @@ class _LammahPanelState extends State<_LammahPanel> {
       setState(() {
         _listening = true;
         _handledFinal = false;
+        _canRecoverTranscript = false;
+        _utterance = '';
         _floor = null;
         _levels.fillRange(0, _levels.length, 0);
       });
@@ -526,7 +664,7 @@ class _LammahPanelState extends State<_LammahPanel> {
         listenOptions: SpeechListenOptions(
             localeId: _localeId!,
             listenFor: const Duration(seconds: 25),
-            pauseFor: Duration(milliseconds: _choices.isEmpty ? 1800 : 1000),
+            pauseFor: Duration(milliseconds: _choices.isEmpty ? 3000 : 1000),
             partialResults: true,
             listenMode: ListenMode.dictation),
         onSoundLevelChange: (level) {
@@ -540,7 +678,19 @@ class _LammahPanelState extends State<_LammahPanel> {
         },
         onResult: (result) {
           if (!_active || _handledFinal) return;
-          setState(() => _transcript = result.recognizedWords);
+          final words = result.recognizedWords;
+          setState(() => _transcript = _utterance = words);
+          final trigger =
+              RegExp(r'\s+رش[ّ]?ح\s+المنتجات[.!؟،]*$').firstMatch(words);
+          if (trigger != null) {
+            final input = words.substring(0, trigger.start).trim();
+            if (_wakeReceived ||
+                _lammahWake.hasMatch(normalizeLammahSpeech(input))) {
+              _handledFinal = true;
+              unawaited(_processTranscript(input, resume: true));
+              return;
+            }
+          }
           if (result.finalResult) {
             _handledFinal = true;
             setState(() => _listening = false);
@@ -563,7 +713,11 @@ class _LammahPanelState extends State<_LammahPanel> {
 
   Future<void> _handleAndResume(String words) async {
     await _handle(words);
-    if (!_active || !_handsFree) return;
+    _resumeAfterCommand();
+  }
+
+  void _resumeAfterCommand() {
+    if (!_active || !_handsFree || _canRecoverTranscript) return;
     _restart?.cancel();
     _restart = Timer(const Duration(milliseconds: 300), () {
       if (_active && _handsFree && !_listening && !_speech.isListening) {
@@ -572,7 +726,49 @@ class _LammahPanelState extends State<_LammahPanel> {
     });
   }
 
-  Future<void> _handle(String raw) async {
+  Future<void> _processTranscript(String input, {bool resume = false}) async {
+    if (!_active) return;
+    _handledFinal = true;
+    setState(() {
+      _busy = true;
+      _listening = false;
+      _canRecoverTranscript = false;
+      _transcript = input;
+    });
+    await _speech.cancel();
+    await _handle(input, allowConfirmation: false);
+    if (resume) _resumeAfterCommand();
+  }
+
+  Future<void> _editTranscript() async {
+    var input = _transcript;
+    final edited = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('راجع النص'),
+        content: TextFormField(
+          initialValue: input,
+          maxLines: 4,
+          onChanged: (value) => input = value,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(input.trim()),
+            child: const Text('نفّذ الأمر'),
+          ),
+        ],
+      ),
+    );
+    if (_active && edited != null && edited.isNotEmpty) {
+      await _processTranscript(edited);
+    }
+  }
+
+  Future<void> _handle(String raw, {bool allowConfirmation = true}) async {
     if (!_active) return;
     var command = normalizeLammahSpeech(raw);
     final wake = _lammahWake.firstMatch(command);
@@ -589,10 +785,18 @@ class _LammahPanelState extends State<_LammahPanel> {
     setState(() => _busy = true);
     try {
       if (isLammahConfirmation(command)) {
-        await _confirm();
+        if (allowConfirmation) {
+          await _confirm();
+        } else {
+          _say('بعد مراجعة الملخص قل «أكّد البيع» بأمر صوتي منفصل.');
+        }
         return;
       }
       if (_choices.isNotEmpty) {
+        if (const {'تخطى', 'تخط', 'تجاوز الصنف'}.contains(command)) {
+          await _skipChoice();
+          return;
+        }
         final choice = RegExp(
                 r'^(?:(?:اختار|اختر)\s+)?(?:(?:الخيار|رقم)\s+)?([0-9]+|الاول|الثاني|الثالث|الرابع|الخامس|واحد|اثنين|اتنين|ثلاثة|اربعة|خمسة)$')
             .firstMatch(command);
@@ -635,13 +839,7 @@ class _LammahPanelState extends State<_LammahPanel> {
       }
 
       _review = null;
-      final clauses = raw
-          .split(RegExp(
-            r'[،؛,;]+|\s+و\s*(?=(?:الزبون|زبون|الدفع|دفع|اتمام الفاتورة|اعرض الملخص|شيل |احذف |خلي |خلّي ))',
-          ))
-          .map((part) => part.trim())
-          .where((part) => part.isNotEmpty)
-          .toList();
+      final clauses = splitLammahCommands(raw);
       if (clauses.isNotEmpty)
         clauses[0] = clauses[0]
             .replaceFirst(RegExp(r'^يا\s+لم[ّ]?اح(?:[،,]\s*|\s*)'), '')
@@ -659,6 +857,9 @@ class _LammahPanelState extends State<_LammahPanel> {
       await _drain();
     } catch (error) {
       _work.clear();
+      if (_active && _transcript.isNotEmpty) {
+        setState(() => _canRecoverTranscript = true);
+      }
       _say(error.toString());
     } finally {
       if (_active) setState(() => _busy = false);
@@ -676,6 +877,39 @@ class _LammahPanelState extends State<_LammahPanel> {
     setState(() => _choices = []);
     await selected.select();
     await _drain();
+  }
+
+  Future<void> _skipChoice() async {
+    setState(() => _choices = []);
+    _say('تخطّيت الخيار. كمّل الأصناف لما تكون جاهز.');
+    await _drain();
+  }
+
+  Future<void> _chooseByTap(int? index) async {
+    if (!_active || _busy) return;
+    _handledFinal = true;
+    _restart?.cancel();
+    setState(() {
+      _listening = false;
+      _busy = true;
+    });
+    try {
+      await _speech.cancel();
+      if (!_active) return;
+      if (index == null) {
+        await _skipChoice();
+      } else {
+        await _choose(index);
+      }
+    } catch (error) {
+      _work.clear();
+      _say(error.toString());
+    } finally {
+      if (_active) {
+        setState(() => _busy = false);
+        _resumeAfterCommand();
+      }
+    }
   }
 
   Future<void> _applyCommand(String input) async {
@@ -702,7 +936,20 @@ class _LammahPanelState extends State<_LammahPanel> {
     } else {
       final search =
           input.replaceFirst(RegExp(r'^(?:اختار|اختر|ضيف|أضف|حط)\s+'), '');
-      final lines = await widget.sales.suggestSaleSentence(search);
+      _say('عم برشّح الأصناف…');
+      final List<ProductPasteLineSuggestion> lines;
+      try {
+        lines = await widget.sales
+            .suggestSaleSentence(search)
+            .timeout(const Duration(seconds: 15));
+      } on TimeoutException {
+        if (_active) {
+          _work.clear();
+          setState(() => _canRecoverTranscript = true);
+          _say('ترشيح الأصناف تأخر. راجع النص وأعد المحاولة.');
+        }
+        return;
+      }
       if (!_active) return;
       if (lines.isEmpty) {
         _say('ما لقيت أصناف واضحة بهالأمر.');
@@ -723,6 +970,7 @@ class _LammahPanelState extends State<_LammahPanel> {
                 _say('ما انضاف ${item.nameAr} للسلة.');
                 return;
               }
+              if (_active) setState(() => _recentProduct = item);
               _say('انضاف ${item.nameAr} × ${line.quantity} للمسودة.');
             }
 
@@ -742,6 +990,7 @@ class _LammahPanelState extends State<_LammahPanel> {
                 (
                   label:
                       '${item.nameAr} · ${item.displayProductCode} · المتوفر ${item.stock}',
+                  product: item,
                   select: () => add(item)
                 ),
             ]);
@@ -757,6 +1006,7 @@ class _LammahPanelState extends State<_LammahPanel> {
       if (!lammahChoiceMatches(query, line.displayName)) continue;
       options.add((
         label: '${line.displayName} · الكمية ${line.quantityText}',
+        product: null,
         select: () async {
           if (!_active) return;
           final index = sales.cartLines.indexOf(line);
@@ -815,6 +1065,7 @@ class _LammahPanelState extends State<_LammahPanel> {
       for (final customer in candidates)
         (
           label: '${customer.name} · #${customer.id}',
+          product: null,
           select: () async {
             widget.sales.pickerPartnerIsCustomer.value = true;
             await widget.sales.onPickerPartnerSelected(customer);
@@ -946,22 +1197,34 @@ class _LammahPanelState extends State<_LammahPanel> {
                     ])),
               if (_busy && !_listening) const LinearProgressIndicator(),
               Text(_message),
+              if (widget.sales.cartDistinctCount > 0)
+                Text('الأصناف في المسودة: ${widget.sales.cartDistinctCount}'),
+              if (_choices.isEmpty)
+                if (_recentProduct case final product?)
+                  ListTile(
+                    leading: SaleSuggestionThumbnail(product: product),
+                    title: Text(product.nameAr),
+                  ),
+              if (_choices.isEmpty && !_busy && !widget.reviewOnOpen)
+                const Text(
+                    'للفاتورة الطويلة، احكِ الأصناف على دفعات. كل دفعة بتنضاف لنفس المسودة.'),
+              if (_canRecoverTranscript && !_busy && !_listening)
+                TextButton(
+                  onPressed: _editTranscript,
+                  child: const Text('راجع النص وأعد المحاولة'),
+                ),
+              if (_choices.isNotEmpty)
+                TextButton(
+                  onPressed: _busy ? null : () => _chooseByTap(null),
+                  child: const Text('تخطّى هذا الخيار'),
+                ),
               for (var i = 0; i < _choices.length; i++)
                 ListTile(
                   title: Text('${i + 1}. ${_choices[i].label}'),
-                  onTap: _busy || _listening
+                  leading: _choices[i].product == null
                       ? null
-                      : () async {
-                          setState(() => _busy = true);
-                          try {
-                            await _choose(i);
-                          } catch (error) {
-                            _work.clear();
-                            _say(error.toString());
-                          } finally {
-                            if (_active) setState(() => _busy = false);
-                          }
-                        },
+                      : SaleSuggestionThumbnail(product: _choices[i].product!),
+                  onTap: _busy ? null : () => _chooseByTap(i),
                 ),
               FilledButton.icon(
                 onPressed: _busy ? null : _listen,
@@ -971,5 +1234,20 @@ class _LammahPanelState extends State<_LammahPanel> {
             ],
           ),
         ),
+      );
+}
+
+class SaleSuggestionThumbnail extends StatelessWidget {
+  const SaleSuggestionThumbnail({super.key, required this.product});
+  final ProductModel product;
+
+  @override
+  Widget build(BuildContext context) => ProductPriorityImage(
+        key: ValueKey(product.id),
+        imageUrls: product.allImageUrlsInPriority,
+        width: 50,
+        height: 50,
+        borderRadius: BorderRadius.circular(8),
+        missingPlaceholder: const Icon(Icons.inventory_2_outlined),
       );
 }

@@ -130,6 +130,7 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     override fun onPause() {
+        finishLammahSpeech(false)
         Log.d(
             "DrBikeBiometric",
             "onPause lifecycle=${lifecycle.currentState} hasFocus=${window?.decorView?.hasWindowFocus()} " +
@@ -140,6 +141,17 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "drb/lammah_voice")
+            .setMethodCallHandler { call, result ->
+                val phrase = call.arguments as? String
+                if (call.method != "speak") {
+                    result.notImplemented()
+                } else if (phrase.isNullOrBlank() || phrase.length > 300) {
+                    result.success(false)
+                } else {
+                    speakLammahGreeting(phrase, result)
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -272,6 +284,54 @@ class MainActivity : FlutterFragmentActivity() {
                 false
             }
         }
+
+    private var lammahSpeech: android.speech.tts.TextToSpeech? = null
+    private var lammahResult: MethodChannel.Result? = null
+
+    private fun finishLammahSpeech(success: Boolean) {
+        val result = lammahResult
+        lammahResult = null
+        lammahSpeech?.shutdown()
+        lammahSpeech = null
+        result?.success(success)
+    }
+
+    private fun speakLammahGreeting(phrase: String, result: MethodChannel.Result) {
+        if (lammahResult != null) {
+            result.success(false)
+            return
+        }
+        lammahResult = result
+        lammahSpeech = android.speech.tts.TextToSpeech(this) { status ->
+            window.decorView.post {
+                if (lammahResult !== result) return@post
+                val speech = lammahSpeech
+                if (status != android.speech.tts.TextToSpeech.SUCCESS ||
+                    speech == null || speech.setLanguage(Locale.forLanguageTag("ar")) < 0
+                ) {
+                    finishLammahSpeech(false)
+                    return@post
+                }
+                speech.setOnUtteranceProgressListener(
+                    object : android.speech.tts.UtteranceProgressListener() {
+                        override fun onStart(utteranceId: String?) = Unit
+                        override fun onDone(utteranceId: String?) = complete(true)
+                        @Deprecated("Required by UtteranceProgressListener")
+                        override fun onError(utteranceId: String?) = complete(false)
+                        private fun complete(success: Boolean) = runOnUiThread {
+                            if (lammahResult === result) finishLammahSpeech(success)
+                        }
+                    }
+                )
+                if (speech.speak(phrase, android.speech.tts.TextToSpeech.QUEUE_FLUSH,
+                        null, "lammah-greeting") != android.speech.tts.TextToSpeech.SUCCESS
+                ) finishLammahSpeech(false)
+            }
+        }
+        window.decorView.postDelayed({
+            if (lammahResult === result) finishLammahSpeech(false)
+        }, 7500)
+    }
 
     private fun shareWhatsAppPdf(call: io.flutter.plugin.common.MethodCall, result: MethodChannel.Result) {
         val target = call.argument<String>("package") ?: ""

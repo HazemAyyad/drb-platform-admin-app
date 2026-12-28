@@ -2,6 +2,21 @@ import 'package:doctorbike/features/admin/sales/presentation/widgets/new_instant
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test(
+      'keeps multiple items and their specifications in one suggestion request',
+      () {
+    expect(
+      splitLammahCommands(
+        'ضيف بطارية رباعي، وبسكليت مايسرو 84 فولت 15 أمبير، '
+        'وبطارية 20 حبة، والزبون حازم والدفع كاش',
+      ),
+      [
+        'ضيف بطارية رباعي، وبسكليت مايسرو 84 فولت 15 أمبير، وبطارية 20 حبة،',
+        'الزبون حازم',
+        'الدفع كاش',
+      ],
+    );
+  });
   test('requires the standalone Arabic confirmation phrase', () {
     expect(isLammahConfirmation('أكّد البيع.'), isTrue);
     expect(isLammahConfirmation('لا تأكد البيع'), isFalse);

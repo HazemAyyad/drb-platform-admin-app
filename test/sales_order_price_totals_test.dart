@@ -25,6 +25,20 @@ void main() {
   setUp(() => Get.put<DioConsumer>(_DioConsumer()));
   tearDown(Get.reset);
 
+  test('a draft retains 100 distinct products across four batches', () {
+    final sales = _salesController();
+    for (var batch = 0; batch < 4; batch++) {
+      for (var item = 1; item <= 25; item++) {
+        final id = batch * 25 + item;
+        sales.addCartLine(_line('$id', quantity: '2', price: '10'));
+      }
+      sales.syncCartToItems();
+      expect(sales.cartDistinctCount, (batch + 1) * 25);
+    }
+    expect(sales.buildCartOtherProductsPayload(), hasLength(100));
+    expect(sales.totalCost.value, 2000);
+  });
+
   for (final editing in [false, true]) {
     test(
         'price, quantity and bonus changes update ${editing ? 'edited' : 'new'} sales',
