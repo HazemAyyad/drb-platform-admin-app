@@ -51,7 +51,7 @@ BorderSide _cardBorder(bool isDark) => BorderSide(
 /// Shared list body for admin and employee attendance history screens.
 class AttendanceHistoryBody extends StatelessWidget {
   const AttendanceHistoryBody({
-    Key? key,
+    super.key,
     required this.employee,
     required this.days,
     this.monthlySummary,
@@ -59,12 +59,13 @@ class AttendanceHistoryBody extends StatelessWidget {
     this.showTodaySummary = false,
     this.showAdminEdit = false,
     this.onEditDay,
+    this.onRequestCorrection,
     this.advances,
     this.advancesLoading = false,
     this.onAddAdvance,
     this.onEditAdvance,
     this.onCancelAdvance,
-  }) : super(key: key);
+  });
 
   final EmployeeAttendanceHead employee;
   final List<EmployeeAttendanceDay> days;
@@ -73,6 +74,7 @@ class AttendanceHistoryBody extends StatelessWidget {
   final bool showTodaySummary;
   final bool showAdminEdit;
   final Future<void> Function(EmployeeAttendanceDay day)? onEditDay;
+  final Future<void> Function(EmployeeAttendanceDay day)? onRequestCorrection;
   final EmployeeAdvancesResult? advances;
   final bool advancesLoading;
   final VoidCallback? onAddAdvance;
@@ -134,6 +136,7 @@ class AttendanceHistoryBody extends StatelessWidget {
             days: _logDays,
             showAdminEdit: showAdminEdit,
             onEditDay: onEditDay,
+            onRequestCorrection: onRequestCorrection,
           ),
         ],
       ],
@@ -146,11 +149,13 @@ class _CompactAttendanceDaysTable extends StatelessWidget {
     required this.days,
     required this.showAdminEdit,
     required this.onEditDay,
+    required this.onRequestCorrection,
   });
 
   final List<EmployeeAttendanceDay> days;
   final bool showAdminEdit;
   final Future<void> Function(EmployeeAttendanceDay day)? onEditDay;
+  final Future<void> Function(EmployeeAttendanceDay day)? onRequestCorrection;
 
   String _date(String value) {
     try {
@@ -304,6 +309,17 @@ class _CompactAttendanceDaysTable extends StatelessWidget {
                             ),
                           ),
                         ),
+                        if (onRequestCorrection != null)
+                          SizedBox(
+                            width: 27.w,
+                            height: 30.h,
+                            child: IconButton(
+                              padding: EdgeInsets.zero,
+                              tooltip: 'correctionNew'.tr,
+                              onPressed: () => onRequestCorrection!(day),
+                              icon: const Icon(Icons.edit_calendar_outlined, size: 16),
+                            ),
+                          ),
                         if (showAdminEdit) ...[
                           SizedBox(width: 1.w),
                           SizedBox(
@@ -753,6 +769,8 @@ class _AttendanceDaysTable extends StatelessWidget {
 
   static String _sourceLabel(String? source) {
     switch (source) {
+      case 'employee_correction':
+        return 'correctionApprovedSource'.tr;
       case 'admin_edit':
         return 'تعديل يدوي';
       case 'fingerprint':

@@ -22,6 +22,7 @@ class EmployeeManagementRoutes {
     'POST get/employee/financial/data/report',
     'GET employee/logs',
     'GET employee/attendance/history',
+    'GET admin/attendance-corrections',
     'GET employee-attendance/reports',
     'GET payroll/employees',
     'GET payroll/boxes',
@@ -69,7 +70,7 @@ class EmployeeManagementRoutes {
   static bool allows(String method, String path) =>
       isRead(method, path) ||
       writes.contains('$method $path') ||
-      RegExp(r'^(?:POST admin/employees/[1-9][0-9]{0,17}/attendance/manual-checkout|PUT admin/employees/[1-9][0-9]{0,17}/attendance/day|POST employee/attendance/overtime-requests/[1-9][0-9]{0,17}/(?:approve|reject))$')
+      RegExp(r'^(?:POST admin/employees/[1-9][0-9]{0,17}/attendance/manual-checkout|PUT admin/employees/[1-9][0-9]{0,17}/attendance/day|POST admin/attendance-corrections/[1-9][0-9]{0,17}/review|POST employee/attendance/overtime-requests/[1-9][0-9]{0,17}/(?:approve|reject))$')
           .hasMatch('$method $path') ||
       RegExp(r'^(?:(?:PUT|DELETE) employee-(?:reward-rules|point-categories|point-rules)/[1-9][0-9]{0,17}|POST employee-point-rules/[1-9][0-9]{0,17}/run|POST employees/[1-9][0-9]{0,17}/(?:points/(?:add|deduct)|point-rule-overrides)|DELETE employees/[1-9][0-9]{0,17}/point-rule-overrides/[1-9][0-9]{0,17})$')
           .hasMatch('$method $path') ||

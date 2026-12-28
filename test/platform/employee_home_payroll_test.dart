@@ -48,6 +48,13 @@ void main() {
         'paid': 0,
         'remaining': 100.5,
         'issued': false,
+        'breakdown': {
+          'normal_salary': 100,
+          'overtime_salary': 20,
+          'bonuses': 5.5,
+          'normal_hours': '5.00',
+          'overtime_hours': '1.00',
+        },
       },
     });
     dashboard.todayAttendance.value = EmployeeAttendanceDay.fromJson({
@@ -78,6 +85,15 @@ void main() {
     expect(find.text("8 ${en['hoursShort']} 0 ${en['minutesShort']}"),
         findsOneWidget);
     expect(find.text('2026-12'), findsOneWidget);
+
+    await tester.tap(find.text('Pay breakdown'));
+    await tester.pumpAndSettle();
+    expect(find.text('Regular wages (ILS)'), findsOneWidget);
+    expect(find.text('100.00'), findsOneWidget);
+    expect(find.text('20.00'), findsOneWidget);
+    expect(find.text('5.50'), findsOneWidget);
+    Navigator.of(tester.element(find.text('Regular wages (ILS)'))).pop();
+    await tester.pumpAndSettle();
 
     dashboard.employeeData.value =
         DashbordEmployeeDetailsModel.fromJson({'salary': 9999});

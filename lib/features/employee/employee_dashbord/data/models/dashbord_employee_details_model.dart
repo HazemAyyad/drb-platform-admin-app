@@ -452,6 +452,7 @@ class EmployeeMonthlyPayroll {
     required this.paid,
     required this.remaining,
     required this.issued,
+    this.breakdown,
   });
 
   final String month;
@@ -461,6 +462,7 @@ class EmployeeMonthlyPayroll {
   final double paid;
   final double remaining;
   final bool issued;
+  final EmployeePayrollBreakdown? breakdown;
 
   static EmployeeMonthlyPayroll? fromJson(Map<String, dynamic> json) {
     final month = asString(json['month']);
@@ -474,6 +476,44 @@ class EmployeeMonthlyPayroll {
       paid: asDouble(json['paid']),
       remaining: asDouble(json['remaining']),
       issued: asBool(json['issued']),
+      breakdown: EmployeePayrollBreakdown.fromJson(asMap(json['breakdown'])),
+    );
+  }
+}
+
+class EmployeePayrollBreakdown {
+  const EmployeePayrollBreakdown({
+    required this.normalSalary,
+    required this.overtimeSalary,
+    required this.bonuses,
+    this.normalHours,
+    this.overtimeHours,
+    this.approvedMinutes,
+    this.excludedMinutes,
+  });
+
+  final double normalSalary;
+  final double overtimeSalary;
+  final double bonuses;
+  final String? normalHours;
+  final String? overtimeHours;
+  final int? approvedMinutes;
+  final int? excludedMinutes;
+
+  static EmployeePayrollBreakdown? fromJson(Map<String, dynamic> json) {
+    if (json.isEmpty) return null;
+    return EmployeePayrollBreakdown(
+      normalSalary: asDouble(json['normal_salary']),
+      overtimeSalary: asDouble(json['overtime_salary']),
+      bonuses: asDouble(json['bonuses']),
+      normalHours: asNullableString(json['normal_hours']),
+      overtimeHours: asNullableString(json['overtime_hours']),
+      approvedMinutes: json['approved_overtime_minutes'] == null
+          ? null
+          : asInt(json['approved_overtime_minutes']),
+      excludedMinutes: json['excluded_overtime_minutes'] == null
+          ? null
+          : asInt(json['excluded_overtime_minutes']),
     );
   }
 }

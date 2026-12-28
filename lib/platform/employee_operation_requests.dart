@@ -34,6 +34,8 @@ class EmployeeOperationRequests {
     'POST admin/notifications/mark-all-read',
     'GET employee/performance',
     'GET get/attendance/details',
+    'GET employee/attendance-corrections',
+    'POST employee/attendance-corrections',
     'GET employee/notifications',
     'GET employee/notifications/unread-count',
     'POST employee/notifications/mark-all-read',

@@ -4,11 +4,13 @@ import 'package:get/get.dart';
 
 import '../../../../../core/services/theme_service.dart';
 import '../../../../../core/utils/app_colors.dart';
+import '../../../../../platform/tenant_scope.dart';
+import '../../../../admin/employee_section/presentation/widgets/attendance_corrections_sheet.dart';
 import '../../../../admin/employee_section/presentation/widgets/attendance_history_body.dart';
 import '../controllers/my_attendance_history_controller.dart';
 
 class MyAttendanceHistoryScreen extends GetView<MyAttendanceHistoryController> {
-  const MyAttendanceHistoryScreen({Key? key}) : super(key: key);
+  const MyAttendanceHistoryScreen({super.key});
 
   bool _rangeIncludesToday(MyAttendanceHistoryController c) {
     final now = DateTime.now();
@@ -24,6 +26,8 @@ class MyAttendanceHistoryScreen extends GetView<MyAttendanceHistoryController> {
     return !now.isBefore(from) && !now.isAfter(to);
   }
 
+  bool get _canRequestCorrection => PlatformRuntime.lease?.employeeView == null;
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -33,6 +37,12 @@ class MyAttendanceHistoryScreen extends GetView<MyAttendanceHistoryController> {
       appBar: AppBar(
         title: Text('myAttendanceRecord'.tr),
         actions: [
+          if (_canRequestCorrection)
+            IconButton(
+              icon: const Icon(Icons.edit_calendar_outlined),
+              tooltip: 'attendanceCorrections'.tr,
+              onPressed: () => showAttendanceCorrections(context),
+            ),
           IconButton(
             icon: const Icon(Icons.date_range),
             onPressed: () => controller.pickDateRange(context),
@@ -60,6 +70,9 @@ class MyAttendanceHistoryScreen extends GetView<MyAttendanceHistoryController> {
           monthlySummary: data.monthlySummary,
           days: data.days,
           showTodaySummary: includesToday,
+          onRequestCorrection: _canRequestCorrection
+              ? (day) => showAttendanceCorrections(context, day: day)
+              : null,
           headerExtra: Padding(
             padding: EdgeInsets.only(bottom: 12.h),
             child: Text(

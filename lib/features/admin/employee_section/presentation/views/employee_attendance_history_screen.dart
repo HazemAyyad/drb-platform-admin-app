@@ -1,3 +1,5 @@
+import '../../../../../core/services/initial_bindings.dart' show canManageEmployeesAttendance;
+import '../widgets/attendance_corrections_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:get/get.dart';
@@ -739,7 +741,7 @@ Future<void> _showWeeklyOffImportDialog(
 
 class EmployeeAttendanceHistoryScreen
     extends GetView<AttendanceHistoryController> {
-  const EmployeeAttendanceHistoryScreen({Key? key}) : super(key: key);
+  const EmployeeAttendanceHistoryScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -762,6 +764,15 @@ class EmployeeAttendanceHistoryScreen
           overflow: TextOverflow.ellipsis,
         ),
         actions: [
+          if (!controller.reportMode && canManageEmployeesAttendance)
+            IconButton(
+              tooltip: 'attendanceCorrections'.tr,
+              icon: const Icon(Icons.fact_check_outlined),
+              onPressed: () async {
+                await showAttendanceCorrections(context, employeeId: controller.employeeId);
+                if (context.mounted) await controller.load();
+              },
+            ),
           Obx(() {
             final active = controller.isCustomRange;
             return IconButton(

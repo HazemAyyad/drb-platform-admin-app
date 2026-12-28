@@ -9,6 +9,7 @@ import '../../../../../routes/app_routes.dart';
 import '../../../../admin/employee_section/data/models/employee_attendance_history_model.dart';
 import '../../../../admin/employee_section/presentation/controllers/attendance_history_controller.dart';
 import '../controllers/employee_dashbord_controller.dart';
+import '../../data/models/dashbord_employee_details_model.dart';
 
 class EmployeeHomeStatisticsCard extends GetView<EmployeeDashbordController> {
   const EmployeeHomeStatisticsCard({super.key});
@@ -125,6 +126,64 @@ class EmployeeHomeStatisticsCard extends GetView<EmployeeDashbordController> {
 class _MonthlyPayrollSection extends GetView<EmployeeDashbordController> {
   const _MonthlyPayrollSection();
 
+  void _showBreakdown(BuildContext context, EmployeeMonthlyPayroll payroll) {
+    final breakdown = payroll.breakdown;
+    if (breakdown == null) return;
+    final money = NumberFormat('#,##0.00', Get.locale?.toString());
+    final rows = [
+      ('payrollRegularWages'.tr, money.format(breakdown.normalSalary)),
+      if (breakdown.normalHours case final hours?)
+        ('payrollRegularHours'.tr, hours),
+      ('payrollOvertimeWages'.tr, money.format(breakdown.overtimeSalary)),
+      if (breakdown.overtimeHours case final hours?)
+        ('payrollCalculatedOvertimeHours'.tr, hours),
+      if (breakdown.approvedMinutes case final minutes?)
+        (
+          'payrollApprovedOvertime'.tr,
+          AttendanceHistoryController.formatMinutes(minutes)
+        ),
+      if (breakdown.excludedMinutes case final minutes?)
+        (
+          'payrollExcludedOvertime'.tr,
+          AttendanceHistoryController.formatMinutes(minutes)
+        ),
+      ('payrollBonuses'.tr, money.format(breakdown.bonuses)),
+      (
+        (payroll.issued ? 'employeeGrossPay' : 'employeeEstimatedPay').tr,
+        money.format(payroll.grossEntitlement)
+      ),
+      ('employeePayrollAdvances'.tr, money.format(payroll.advances)),
+      ('employeePayrollPaid'.tr, money.format(payroll.paid)),
+      ('employeePayrollRemaining'.tr, money.format(payroll.remaining)),
+    ];
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (context) => SafeArea(
+        child: ConstrainedBox(
+          constraints:
+              BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .8),
+          child: ListView(
+            shrinkWrap: true,
+            padding: const EdgeInsets.all(20),
+            children: [
+              Text('${'payrollBreakdown'.tr} · ${payroll.month}',
+                  style: Theme.of(context).textTheme.titleLarge),
+              for (final (label, amount) in rows)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Row(children: [
+                    Expanded(child: Text(label)),
+                    Text(amount),
+                  ]),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context).textTheme;
@@ -180,6 +239,11 @@ class _MonthlyPayrollSection extends GetView<EmployeeDashbordController> {
                     Text(value, style: theme.bodyMedium),
                   ]),
                 ),
+            if (payroll?.breakdown != null)
+              TextButton(
+                onPressed: () => _showBreakdown(context, payroll!),
+                child: Text('payrollBreakdown'.tr),
+              ),
           ],
         );
       }),
