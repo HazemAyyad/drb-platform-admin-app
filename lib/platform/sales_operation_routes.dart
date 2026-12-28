@@ -10,6 +10,7 @@ class SalesOperationRoutes {
     'POST get/subsales',
     'POST get/instant/sale/invoice',
     'GET instant/sale/customer-product-prices',
+    'POST products/paste-suggestions',
     'GET suspended/instant/sales',
     'GET suspended/instant/sale',
     'GET suspended/instant/sale/history',
@@ -36,6 +37,7 @@ class SalesOperationRoutes {
 
   static const writes = <String>{
     'POST create/instant/sale',
+    'POST products/paste-alias',
     'POST edit/instant/sale',
     'POST cancel/instant/sale',
     'POST create/profit/sale',

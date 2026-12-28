@@ -18,6 +18,7 @@ import '../../utils/sales_amount_format.dart';
 import '../../../../../../core/helpers/app_success_notice.dart';
 
 import '../../../../../../core/helpers/app_failure_notice.dart';
+
 class SalesVariantPickerResult {
   final ProductColorVariant variant;
   final ProductSizeVariant size;
@@ -36,6 +37,7 @@ Future<List<SalesVariantPickerResult>?> showSalesVariantPickerSheet({
   required BuildContext context,
   required ProductModel product,
   List<InstantSaleCartLine> initialLines = const [],
+  int? sentenceQuantity,
 }) {
   return showModalBottomSheet<List<SalesVariantPickerResult>>(
     context: context,
@@ -44,6 +46,7 @@ Future<List<SalesVariantPickerResult>?> showSalesVariantPickerSheet({
     builder: (ctx) => _SalesVariantPickerSheet(
       product: product,
       initialLines: initialLines,
+      sentenceQuantity: sentenceQuantity,
     ),
   );
 }
@@ -89,10 +92,12 @@ class _SalesVariantPickerSheet extends StatefulWidget {
   const _SalesVariantPickerSheet({
     required this.product,
     required this.initialLines,
+    required this.sentenceQuantity,
   });
 
   final ProductModel product;
   final List<InstantSaleCartLine> initialLines;
+  final int? sentenceQuantity;
 
   @override
   State<_SalesVariantPickerSheet> createState() =>
@@ -215,6 +220,17 @@ class _SalesVariantPickerSheetState extends State<_SalesVariantPickerSheet> {
       return;
     }
 
+    final requested = widget.sentenceQuantity;
+    if (requested != null &&
+        selected.fold<int>(0, (total, draft) => total + draft.quantity) !=
+            requested) {
+      AppFailureNotice.show(
+        title: 'error'.tr,
+        message:
+            'saleSentenceQuantityNeeded'.trParams({'quantity': '$requested'}),
+      );
+      return;
+    }
     for (final draft in selected) {
       if (draft.quantity < 1) {
         AppFailureNotice.show(
@@ -230,7 +246,9 @@ class _SalesVariantPickerSheetState extends State<_SalesVariantPickerSheet> {
         );
         return;
       }
-      if (draft.quantity > draft.variant.stock && !_isAdjustmentSale) {
+      if (requested == null &&
+          draft.quantity > draft.variant.stock &&
+          !_isAdjustmentSale) {
         final ok = await _sales.confirmInstantSaleNegativeStockIfNeeded(
           context: context,
           productName:
@@ -242,7 +260,7 @@ class _SalesVariantPickerSheetState extends State<_SalesVariantPickerSheet> {
       }
     }
 
-    if (SalesOrderStockContext.isActive) {
+    if (requested == null && SalesOrderStockContext.isActive) {
       final sales = Get.find<SalesController>();
       if (sales.shouldWarnReservedStock) {
         final orders = SalesOrderStockContext.controller ??
@@ -318,7 +336,9 @@ class _SalesVariantPickerSheetState extends State<_SalesVariantPickerSheet> {
               child: Align(
                 alignment: AlignmentDirectional.centerStart,
                 child: Text(
-                  widget.product.nameAr,
+                  widget.sentenceQuantity == null
+                      ? widget.product.nameAr
+                      : '${widget.product.nameAr} × ${widget.sentenceQuantity}',
                   style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                         fontWeight: FontWeight.w800,
                         color: cs.onSurface,

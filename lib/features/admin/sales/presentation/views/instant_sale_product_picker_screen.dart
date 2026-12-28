@@ -14,6 +14,8 @@ import '../controllers/sales_controller.dart';
 import '../utils/sale_drawer_access.dart';
 import '../../../sales_orders/presentation/controllers/sales_orders_controller.dart';
 import '../widgets/new_instant_sale/instant_sale_cart_sheet.dart';
+import '../widgets/new_instant_sale/sale_sentence_dialog.dart';
+import '../../../../../platform/tenant_scope.dart';
 import '../widgets/new_instant_sale/instant_sale_package_card.dart';
 import '../widgets/sales_location_filter_fab.dart';
 import '../widgets/new_instant_sale/instant_sale_picker_partner_bar.dart';
@@ -26,7 +28,7 @@ import '../../../../../core/helpers/app_failure_notice.dart';
 
 /// شاشة اختيار المنتجات (سلة) قبل إتمام البيع الفوري.
 class InstantSaleProductPickerScreen extends StatefulWidget {
-  const InstantSaleProductPickerScreen({Key? key}) : super(key: key);
+  const InstantSaleProductPickerScreen({super.key});
 
   @override
   State<InstantSaleProductPickerScreen> createState() =>
@@ -40,6 +42,10 @@ class _InstantSaleProductPickerScreenState
   bool _maintenanceFlow = false;
   bool _adjustmentFlow = false;
   bool _salesOrderFlow = false;
+  bool _applyingSentence = false;
+
+  bool get _usesSaleSentence =>
+      !_salesOrderFlow && !_maintenanceFlow && !_adjustmentFlow;
   Map<String, dynamic>? _whatsAppCommerceDraft;
 
   SalesOrdersController get orders => Get.find<SalesOrdersController>();
@@ -192,11 +198,12 @@ class _InstantSaleProductPickerScreenState
               const InstantSalePickerPartnerIcon(),
             if (_salesOrderFlow) const SalesOrderPartnerSelectorIcon(),
             const SalesLocationFilterButton(),
-            IconButton(
-              tooltip: 'instantSalePasteProductList'.tr,
-              onPressed: _openPasteProductListDialog,
-              icon: const Icon(Icons.content_paste_search_outlined),
-            ),
+            if (!_usesSaleSentence)
+              IconButton(
+                tooltip: 'instantSalePasteProductList'.tr,
+                onPressed: _openPasteProductListDialog,
+                icon: const Icon(Icons.content_paste_search_outlined),
+              ),
             _CartAppBarButton(
               onTap: () => showInstantSaleCartSheet(context),
             ),
@@ -230,23 +237,31 @@ class _InstantSaleProductPickerScreenState
                         ),
                       ),
                       SizedBox(width: 8.w),
-                      SizedBox(
-                        height: 48.h,
-                        width: 48.h,
-                        child: OutlinedButton(
-                          style: OutlinedButton.styleFrom(
-                            padding: EdgeInsets.zero,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12.r),
+                      if (_usesSaleSentence)
+                        OutlinedButton.icon(
+                          onPressed:
+                              _applyingSentence ? null : _openSaleSentence,
+                          icon: const Icon(Icons.playlist_add),
+                          label: Text('saleSentenceTitle'.tr),
+                        )
+                      else
+                        SizedBox(
+                          height: 48.h,
+                          width: 48.h,
+                          child: OutlinedButton(
+                            style: OutlinedButton.styleFrom(
+                              padding: EdgeInsets.zero,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12.r),
+                              ),
+                            ),
+                            onPressed: _openPasteProductListDialog,
+                            child: Icon(
+                              Icons.content_paste_search_outlined,
+                              size: 22.sp,
                             ),
                           ),
-                          onPressed: _openPasteProductListDialog,
-                          child: Icon(
-                            Icons.content_paste_search_outlined,
-                            size: 22.sp,
-                          ),
                         ),
-                      ),
                     ],
                   ),
                 ),
@@ -778,6 +793,70 @@ class _InstantSaleProductPickerScreenState
     final canLeave = await controller.confirmLeaveInstantSaleFlow(context);
     if (!mounted || !canLeave) return;
     Get.back();
+  }
+
+  Future<void> _openSaleSentence() async {
+    final lease = PlatformRuntime.lease;
+    final partner = (controller.pickerPersonType, controller.pickerPersonId);
+    final location = controller.pickerLocationSectionId.value;
+    bool active() =>
+        mounted &&
+        (!PlatformRuntime.installed || PlatformRuntime.valid(lease)) &&
+        partner == (controller.pickerPersonType, controller.pickerPersonId) &&
+        location == controller.pickerLocationSectionId.value;
+    final selected = await showSaleSentenceDialog(context, controller);
+    if (!mounted || !active() || selected == null || selected.isEmpty) return;
+    setState(() => _applyingSentence = true);
+    var added = 0;
+    var aliasFailed = false;
+    try {
+      for (final item in selected) {
+        if (!mounted || !active()) return;
+        if (!await controller.addProductFromSaleSentence(
+            context, item.product, item.quantity)) {
+          continue;
+        }
+        added++;
+        if (!active()) return;
+        final alias = item.alias;
+        if (alias != null) {
+          try {
+            await controller.rememberSaleSentenceAlias(alias, item.product);
+          } catch (_) {
+            aliasFailed = true;
+          }
+        }
+      }
+      if (!active()) return;
+      if (added == selected.length && !aliasFailed) {
+        AppSuccessNotice.show(
+          title: 'saleSentenceTitle'.tr,
+          message: 'saleSentenceDraftReady'.trParams({'count': '$added'}),
+        );
+      } else {
+        AppFailureNotice.show(
+          title: 'saleSentenceTitle'.tr,
+          message: aliasFailed
+              ? 'saleSentenceAliasFailed'.trParams({'count': '$added'})
+              : 'saleSentencePartial'.trParams({
+                  'count': '$added',
+                  'total': '${selected.length}',
+                }),
+        );
+      }
+    } catch (error) {
+      if (active()) {
+        AppFailureNotice.show(
+          title: 'saleSentencePartial'.trParams({
+            'count': '$added',
+            'total': '${selected.length}',
+          }),
+          message: error.toString(),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _applyingSentence = false);
+    }
   }
 
   Future<void> _openPasteProductListDialog() async {

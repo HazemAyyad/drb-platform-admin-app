@@ -388,6 +388,7 @@ class SalesDatasource {
     required String text,
     String? customerId,
     String? sellerId,
+    String? storeSectionId,
   }) async {
     try {
       final response = await api.post(
@@ -397,10 +398,20 @@ class SalesDatasource {
           if (customerId != null && customerId.isNotEmpty)
             'customer_id': customerId,
           if (sellerId != null && sellerId.isNotEmpty) 'seller_id': sellerId,
+          if (storeSectionId != null && storeSectionId.isNotEmpty)
+            'store_section_id': storeSectionId,
         },
       );
+      final data = asMap(response.data);
+      if (data['status'] != 'success') {
+        throw ServerException(ErrorModel(
+          errorMessage: asString(data['message']),
+          status: 500,
+          data: data,
+        ));
+      }
       return mapList(
-        response.data['lines'],
+        data['lines'],
         (m) => ProductPasteLineSuggestion.fromJson(m),
       );
     } on DioException catch (e) {

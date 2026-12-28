@@ -5819,6 +5819,123 @@ class SalesController extends GetxController
     );
   }
 
+  Future<List<ProductPasteLineSuggestion>> suggestSaleSentence(String text) =>
+      Get.find<SalesDatasource>().getProductPasteSuggestions(
+        text: text,
+        customerId: pickerPersonType == 'customer' ? pickerPersonId : null,
+        sellerId: pickerPersonType == 'seller' ? pickerPersonId : null,
+        storeSectionId: pickerLocationSectionId.value,
+      );
+
+  Future<void> rememberSaleSentenceAlias(String alias, ProductModel product) =>
+      Get.find<SalesDatasource>().saveProductPasteAlias(
+        aliasText: alias,
+        productId: product.id,
+      );
+
+  Future<bool> addProductFromSaleSentence(
+    BuildContext context,
+    ProductModel product,
+    int quantity,
+  ) async {
+    final lease = PlatformRuntime.lease;
+    final partner = (pickerPersonType, pickerPersonId);
+    final location = pickerLocationSectionId.value;
+    bool active() =>
+        !isClosed &&
+        context.mounted &&
+        (!PlatformRuntime.installed || PlatformRuntime.valid(lease)) &&
+        partner == (pickerPersonType, pickerPersonId) &&
+        location == pickerLocationSectionId.value;
+    if (!active() ||
+        quantity < 1 ||
+        quantity > 999999 ||
+        !productMatchesPickerLocation(product)) {
+      return false;
+    }
+
+    final priced = await ensureProductPricesForPicker(product);
+    if (!active() || priced == null) return false;
+
+    Future<bool> confirmStock(String label, int stock, int quantity,
+        {String? variantId}) async {
+      if (!active()) return false;
+      final index = variantId == null
+          ? _paidCartIndexForProduct(priced.id)
+          : _cartIndexForVariantLine('${priced.id}::$variantId') ?? -1;
+      final existing =
+          index < 0 ? 0 : int.tryParse(cartLines[index].quantityText) ?? 0;
+      final total = existing + quantity;
+      if (total > 999999) {
+        AppFailureNotice.show(
+            title: 'error'.tr, message: 'saleSentenceQuantityLimit'.tr);
+        return false;
+      }
+      return await _confirmSalesOrderReservedStock(
+            product: priced,
+            sizeColorId: int.tryParse(variantId ?? ''),
+            requestedQty: total,
+          ) &&
+          context.mounted &&
+          active() &&
+          await confirmInstantSaleNegativeStockIfNeeded(
+            context: context,
+            productName: label,
+            stock: stock,
+            requestedQty:
+                total + _bonusQuantityForVariant(priced.id, variantId),
+          );
+    }
+
+    if (priced.hasVariants && priced.sizes.isNotEmpty) {
+      if (!context.mounted || !active()) return false;
+      final variants = await showSalesVariantPickerSheet(
+        context: context,
+        product: priced,
+        sentenceQuantity: quantity,
+      );
+      if (!active() || variants == null || variants.isEmpty) return false;
+      for (final pick in variants) {
+        if (!await confirmStock(
+          '${priced.nameAr} - ${pick.size.size} / ${pick.variant.colorAr}',
+          pick.variant.stock,
+          pick.quantity,
+          variantId: pick.variant.id,
+        )) {
+          return false;
+        }
+      }
+      if (!active()) return false;
+      for (final pick in variants) {
+        addCartLine(InstantSaleCartLine.fromProduct(
+          priced,
+          quantity: '${pick.quantity}',
+          unitPrice: _formatUnitPrice(pick.unitPrice),
+          sizeColorId: pick.variant.id,
+          sizeId: pick.size.id,
+          sizeLabel: pick.size.size,
+          colorLabel: pick.variant.colorAr,
+          variantStock: pick.variant.stock,
+          variantImageUrl: pick.variant.imageUrl,
+        ));
+      }
+      bumpCartRevision();
+      return true;
+    }
+
+    if (!await confirmStock(
+            priced.nameAr, int.tryParse(priced.stock) ?? 0, quantity) ||
+        !active()) {
+      return false;
+    }
+    final price = await resolveDefaultUnitPrice(priced, quantity: quantity);
+    if (!active()) return false;
+    addCartLine(InstantSaleCartLine.fromProduct(priced,
+        unitPrice: price, quantity: '$quantity'));
+    bumpCartRevision();
+    return true;
+  }
+
   Future<void> applyPastedProductList(String text) async {
     final serverLines = await previewPastedProductList(text);
     if (serverLines) return;
