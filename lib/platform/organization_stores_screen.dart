@@ -10,6 +10,7 @@ import 'package:uuid/uuid.dart';
 import '../branding/store_branding.dart';
 import '../core/utils/app_colors.dart';
 import 'platform_session.dart';
+import 'business_activity.dart';
 
 String _requestError(Object error) {
   if (error is DioException && error.response?.data is Map) {
@@ -273,8 +274,11 @@ class _OrganizationStoresState extends State<OrganizationStoresScreen> {
   }
 
   Future<void> _create() async {
-    final created = await showCreateOrganizationStore(
-        context, widget.session, widget.organization['id'].toString());
+    final created = await showCreateOrganizationStore(context, widget.session, {
+      ...widget.organization,
+      if (_organizationDetails case final details?)
+        ...Map<String, dynamic>.from(details),
+    });
     if (created && mounted) await _load();
   }
 
@@ -488,7 +492,12 @@ class _ContactDetails extends StatelessWidget {
 }
 
 Future<bool> showCreateOrganizationStore(BuildContext context,
-    PlatformSession session, String organizationId) async {
+    PlatformSession session, Map<String, dynamic> organization) async {
+  final organizationId = organization['id'].toString();
+  final types = (organization['creatable_business_types'] as List? ?? [])
+      .map(BusinessActivity.parse)
+      .whereType<BusinessActivity>()
+      .toList();
   final requestId = const Uuid().v4();
   return await showDialog<bool>(
         context: context,
@@ -498,7 +507,15 @@ Future<bool> showCreateOrganizationStore(BuildContext context,
           submitLabel: 'إضافة وتجهيز',
           photoField: 'logo_base64',
           photoLabel: 'صورة المحل',
-          fields: _storeFields(),
+          fields: [
+            if (types.length > 1)
+              _Field('business_type', 'نوع النشاط',
+                  choices: types.map((activity) => activity.name).toList(),
+                  initial:
+                      organization['preferred_business_type']?.toString() ??
+                          'retail'),
+            ..._storeFields(),
+          ],
           submit: (values) async {
             await session.organizationRequest(
                 'POST', 'organizations/$organizationId/stores',
@@ -996,7 +1013,11 @@ class _StoreAccessFormState extends State<_StoreAccessForm> {
                                 items: [
                                   for (final choice in field.choices!)
                                     DropdownMenuItem(
-                                        value: choice, child: Text(choice)),
+                                        value: choice,
+                                        child: Text(field.key == 'business_type'
+                                            ? BusinessActivity.parse(choice)!
+                                                .label
+                                            : choice)),
                                 ],
                                 onChanged: _busy ? null : (_) {},
                                 onSaved: (value) => _values[field.key] = value!,

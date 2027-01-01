@@ -17,6 +17,8 @@ import 'business_operation_routes.dart';
 import 'general_data_operation_routes.dart';
 import 'social_operation_routes.dart';
 import 'notification_operation_routes.dart';
+import 'supermarket_routes.dart';
+import 'restaurant_routes.dart';
 import 'tenant_scope.dart';
 
 abstract class FinancialOperationStorage {
@@ -91,6 +93,8 @@ class FinancialOperationJournal {
             CheckOperationRoutes.isWrite(request.method, path) ||
             PurchaseOperationRoutes.isWrite(request.method, path) ||
             SalesOperationRoutes.writes.contains('${request.method} $path') ||
+            SupermarketRoutes.isWrite(request.method, path) ||
+            RestaurantRoutes.isWrite(request.method, path) ||
             InventoryOperationRoutes.isWrite(request.method, path) ||
             BoxOperationRoutes.writes.contains('${request.method} $path'))) {
       return id;

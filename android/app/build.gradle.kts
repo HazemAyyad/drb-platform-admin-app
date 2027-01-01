@@ -11,6 +11,7 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
     val localProperties = Properties()
+val retailDeviceTrial = System.getenv("RETAIL_DEVICE_TRIAL") == "1"
 val localPropertiesFile = rootProject.file("local.properties")
 if (localPropertiesFile.exists()) {
     localProperties.load(FileInputStream(localPropertiesFile))
@@ -20,7 +21,7 @@ val keystoreProperties = Properties()
     val keystorePropertiesFile = rootProject.file("key.properties")
     if (keystorePropertiesFile.exists()) {
     keystoreProperties.load(FileInputStream(keystorePropertiesFile))
-    
+
 }
 android {
     namespace = "com.application.doctorbike"
@@ -36,7 +37,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
         isCoreLibraryDesugaringEnabled = true
     }
-    
+
 
     kotlinOptions {
         jvmTarget = JavaVersion.VERSION_17.toString()
@@ -44,7 +45,9 @@ android {
 
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.application.doctorbike"
+        applicationId = if (retailDeviceTrial) "com.application.doctorbike.retailtrial" else "com.application.doctorbike"
+        manifestPlaceholders["retailAppLabel"] = if (retailDeviceTrial) "Retail Test" else "@string/app_name"
+        manifestPlaceholders["retailInvitationScheme"] = if (retailDeviceTrial) "retailtrial" else "drbikeplatform"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = 24
@@ -58,11 +61,11 @@ android {
             ?.takeIf { it.isNotBlank() } ?: System.getenv("TUYA_APP_KEY").orEmpty()
         val tuyaAppSecret = localProperties.getProperty("tuya.appSecret")
             ?.takeIf { it.isNotBlank() } ?: System.getenv("TUYA_APP_SECRET").orEmpty()
-        require(tuyaAppKey.isNotBlank() && tuyaAppSecret.isNotBlank()) {
+        require(retailDeviceTrial || (tuyaAppKey.isNotBlank() && tuyaAppSecret.isNotBlank())) {
             "Tuya SDK credentials are missing. Set tuya.appKey/tuya.appSecret in android/local.properties or TUYA_APP_KEY/TUYA_APP_SECRET in the build environment."
         }
-        manifestPlaceholders["THING_SMART_APPKEY"] = tuyaAppKey
-        manifestPlaceholders["THING_SMART_SECRET"] = tuyaAppSecret
+        manifestPlaceholders["THING_SMART_APPKEY"] = if (retailDeviceTrial) "" else tuyaAppKey
+        manifestPlaceholders["THING_SMART_SECRET"] = if (retailDeviceTrial) "" else tuyaAppSecret
     }
     signingConfigs {
         if (keystorePropertiesFile.exists()) create("release") {
@@ -89,6 +92,11 @@ android {
 
 flutter {
     source = "../.."
+}
+if (retailDeviceTrial) {
+    tasks.configureEach {
+        if (name.endsWith("GoogleServices")) enabled = false
+    }
 }
 dependencies {
     implementation(fileTree(mapOf("dir" to "libs", "include" to listOf("*.aar"))))

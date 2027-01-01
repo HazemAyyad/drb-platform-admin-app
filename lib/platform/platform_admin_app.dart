@@ -25,6 +25,10 @@ import 'platform_session.dart';
 import 'platform_account_recovery_screen.dart';
 import 'organization_stores_screen.dart';
 import 'organization_registration_screen.dart';
+import 'business_activity.dart';
+import 'restaurant_workspace.dart';
+import 'activity_profile.dart';
+import 'supermarket_workspace.dart';
 import 'tenant_scope.dart';
 import '../branding/store_branding.dart';
 import '../branding/branding_editor.dart';
@@ -52,6 +56,61 @@ class _PlatformAdminAppState extends State<PlatformAdminApp> {
   String? _navigatorScope;
   PlatformSession? _navigatorSession;
   GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
+
+  BusinessActivity? get _activityWorkspace =>
+      switch (session.selected?.data['workspace']) {
+        'supermarket' => BusinessActivity.supermarket,
+        'restaurant' => BusinessActivity.restaurant,
+        _ => null,
+      };
+
+  Widget _activeWorkspace() {
+    final activity = _activityWorkspace;
+    if (activity == null) {
+      return const BottomNavBarScreen();
+    }
+    final cashier = session.selected!.role == 'employee' ||
+        PlatformRuntime.lease?.employeeView != null;
+    final role = cashier ? 'كاشير' : session.selected!.roleLabel;
+    if (activity == BusinessActivity.supermarket) {
+      return SupermarketWorkspace(
+        key: ValueKey(session.selected!.id),
+        storeName: session.selected!.name,
+        role: role,
+        userName: (session.localUser?["user"]?["name"] ??
+                session.account?["name"] ??
+                "")
+            .toString(),
+        avatarUrl: PlatformRuntime.lease?.employeeView != null
+            ? null
+            : session.account?['photo_base64'] as String?,
+        onProfile: PlatformRuntime.lease?.employeeView != null
+            ? null
+            : () => Get.to(() => ActivityProfile(session: session, role: role)),
+        client: session.tenant!,
+        onChooseStore: session.chooseAnother,
+        onLogout: session.logout,
+      );
+    }
+    return RestaurantWorkspace(
+      key: ValueKey(session.selected!.id),
+      client: session.tenant!,
+      storeName: session.selected!.name,
+      role: role,
+      userName: (session.localUser?["user"]?["name"] ??
+              session.account?["name"] ??
+              "")
+          .toString(),
+      avatarUrl: PlatformRuntime.lease?.employeeView != null
+          ? null
+          : session.account?['photo_base64'] as String?,
+      onProfile: PlatformRuntime.lease?.employeeView != null
+          ? null
+          : () => Get.to(() => ActivityProfile(session: session, role: role)),
+      onChooseStore: session.chooseAnother,
+      onLogout: session.logout,
+    );
+  }
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
@@ -117,7 +176,7 @@ class _PlatformAdminAppState extends State<PlatformAdminApp> {
                       return;
                     if (!Get.isRegistered<LanguageController>())
                       Get.put(LanguageController());
-                    if (session.ready) {
+                    if (session.ready && _activityWorkspace == null) {
                       BottomNavBarBinding().dependencies();
                     } else if (session.stage == PlatformStage.signedOut) {
                       AppDependencyRegistry.ensureAuth();
@@ -125,8 +184,7 @@ class _PlatformAdminAppState extends State<PlatformAdminApp> {
                     }
                   }),
                   home: session.ready
-                      ? (workspaceBuilder?.call(context) ??
-                          const BottomNavBarScreen())
+                      ? (workspaceBuilder?.call(context) ?? _activeWorkspace())
                       : session.stage == PlatformStage.signedOut
                           ? (loginBuilder?.call(context) ??
                               Builder(
@@ -181,110 +239,121 @@ class _PlatformAdminAppState extends State<PlatformAdminApp> {
                       .toList(),
                   builder: (context, child) {
                     ScreenUtilNew.init(context);
-                    return AppUpdateGate(child: MediaQuery(
-                        data: MediaQuery.of(context).copyWith(
-                            accessibleNavigation: true,
-                            disableAnimations: true),
-                        child: Theme(
-                            data: BrandingTheme.apply(
-                                Theme.of(context).brightness == Brightness.dark
-                                    ? AppThemes.darkTheme
-                                    : AppThemes.lightTheme,
-                                visualBranding),
-                            child: BrandingScope(
-                                branding: visualBranding,
-                                child: _PlatformNotice(
-                                    session: session,
-                                    child: Column(children: [
-                                      if (session.ready && session.isSupport)
-                                        Material(
-                                            color: session.isSupport
-                                                ? const Color(0xfffff3cd)
-                                                : AppThemes.lightTheme
-                                                    .scaffoldBackgroundColor,
-                                            child: SafeArea(
-                                                bottom: false,
-                                                child: Padding(
-                                                    padding: const EdgeInsets
-                                                        .symmetric(
-                                                        horizontal: 12,
-                                                        vertical: 6),
-                                                    child: Row(children: [
-                                                      Expanded(
-                                                          child: Text(session
-                                                                  .isSupport
-                                                              ? '${session.readOnly ? 'جلسة دعم — للقراءة فقط' : 'جلسة دعم — التعديل مفعل'}\n${session.selected?.name ?? ''}'
-                                                              : '${session.selected?.name ?? ''} · ${session.selected?.roleLabel ?? ''}')),
-                                                      TextButton(
-                                                          onPressed: session
-                                                                  .busy
-                                                              ? null
-                                                              : session
-                                                                  .chooseAnother,
-                                                          child: Text(session
-                                                                  .isSupport
-                                                              ? 'إنهاء الدعم'
-                                                              : 'تبديل المحل')),
-                                                      if (session.readOnly &&
-                                                          session.account?[
-                                                                  'can_write_support'] ==
-                                                              true)
-                                                        TextButton(
-                                                            onPressed: session
-                                                                    .busy
-                                                                ? null
-                                                                : () => _confirmSupportWrite(
-                                                                    Get
-                                                                        .overlayContext!,
-                                                                    session),
-                                                            child: const Text(
-                                                                'تفعيل التعديل')),
-                                                      IconButton(
-                                                          onPressed: session
-                                                                  .busy
-                                                              ? null
-                                                              : session.logout,
-                                                          icon: const Icon(
-                                                              Icons.logout))
-                                                    ])))),
-                                      Expanded(
-                                        child: session.ready && !session.readOnly
-                                            ? LammahWakeHost(
-                                                employeeName: employeeName,
-                                                child: child ?? const SizedBox(),
-                                              )
-                                            : child ?? const SizedBox(),
-                                      ),
-                                      if (session.ready &&
-                                          !session.isSupport &&
-                                          session.hasInvitationLink)
-                                        Material(
-                                          child: SafeArea(
-                                            top: false,
-                                            child: Align(
-                                              alignment: AlignmentDirectional
-                                                  .centerEnd,
-                                              child: Padding(
-                                                padding:
-                                                    const EdgeInsets.all(8),
-                                                child: FilledButton.icon(
-                                                  onPressed: session.busy
-                                                      ? null
-                                                      : () => showStoreInvitation(
-                                                          Get.overlayContext!,
-                                                          session,
-                                                          existingAccount:
-                                                              true),
-                                                  icon: const Icon(Icons
-                                                      .mark_email_read_outlined),
-                                                  label:
-                                                      const Text('قبول الدعوة'),
+                    return AppUpdateGate(
+                        child: MediaQuery(
+                            data: MediaQuery.of(context).copyWith(
+                                accessibleNavigation: true,
+                                disableAnimations: true),
+                            child: Theme(
+                                data: BrandingTheme.apply(
+                                    Theme.of(context).brightness ==
+                                            Brightness.dark
+                                        ? AppThemes.darkTheme
+                                        : AppThemes.lightTheme,
+                                    visualBranding),
+                                child: BrandingScope(
+                                    branding: visualBranding,
+                                    child: _PlatformNotice(
+                                        session: session,
+                                        child: Column(children: [
+                                          if (session.ready &&
+                                              session.isSupport)
+                                            Material(
+                                                color: session.isSupport
+                                                    ? const Color(0xfffff3cd)
+                                                    : AppThemes.lightTheme
+                                                        .scaffoldBackgroundColor,
+                                                child: SafeArea(
+                                                    bottom: false,
+                                                    child: Padding(
+                                                        padding:
+                                                            const EdgeInsets
+                                                                .symmetric(
+                                                                horizontal: 12,
+                                                                vertical: 6),
+                                                        child: Row(children: [
+                                                          Expanded(
+                                                              child: Text(session
+                                                                      .isSupport
+                                                                  ? '${session.readOnly ? 'جلسة دعم — للقراءة فقط' : 'جلسة دعم — التعديل مفعل'}\n${session.selected?.name ?? ''}'
+                                                                  : '${session.selected?.name ?? ''} · ${session.selected?.roleLabel ?? ''}')),
+                                                          TextButton(
+                                                              onPressed: session
+                                                                      .busy
+                                                                  ? null
+                                                                  : session
+                                                                      .chooseAnother,
+                                                              child: Text(session
+                                                                      .isSupport
+                                                                  ? 'إنهاء الدعم'
+                                                                  : 'تبديل المحل')),
+                                                          if (session
+                                                                  .readOnly &&
+                                                              session.account?[
+                                                                      'can_write_support'] ==
+                                                                  true)
+                                                            TextButton(
+                                                                onPressed: session
+                                                                        .busy
+                                                                    ? null
+                                                                    : () => _confirmSupportWrite(
+                                                                        Get
+                                                                            .overlayContext!,
+                                                                        session),
+                                                                child: const Text(
+                                                                    'تفعيل التعديل')),
+                                                          IconButton(
+                                                              onPressed: session
+                                                                      .busy
+                                                                  ? null
+                                                                  : session
+                                                                      .logout,
+                                                              icon: const Icon(
+                                                                  Icons.logout))
+                                                        ])))),
+                                          Expanded(
+                                            child: session.ready &&
+                                                    !session.readOnly &&
+                                                    _activityWorkspace == null
+                                                ? LammahWakeHost(
+                                                    employeeName: employeeName,
+                                                    child: child ??
+                                                        const SizedBox(),
+                                                  )
+                                                : child ?? const SizedBox(),
+                                          ),
+                                          if (session.ready &&
+                                              !session.isSupport &&
+                                              session.hasInvitationLink)
+                                            Material(
+                                              child: SafeArea(
+                                                top: false,
+                                                child: Align(
+                                                  alignment:
+                                                      AlignmentDirectional
+                                                          .centerEnd,
+                                                  child: Padding(
+                                                    padding:
+                                                        const EdgeInsets.all(8),
+                                                    child: FilledButton.icon(
+                                                      onPressed: session.busy
+                                                          ? null
+                                                          : () => showStoreInvitation(
+                                                              Get
+                                                                  .overlayContext!,
+                                                              session,
+                                                              existingAccount:
+                                                                  true),
+                                                      icon: const Icon(Icons
+                                                          .mark_email_read_outlined),
+                                                      label: const Text(
+                                                          'قبول الدعوة'),
+                                                    ),
+                                                  ),
                                                 ),
                                               ),
                                             ),
-                                          ),
-                                        ),
-                                    ]))))));
+                                        ]))))));
                   },
                 ));
       });
@@ -351,6 +420,10 @@ class _PlatformNoticeState extends State<_PlatformNotice>
 
   String? _shown;
   void _scheduleNotice() {
+    if (widget.session.stage == PlatformStage.unavailable) {
+      _shown = null;
+      return;
+    }
     final message = widget.session.message;
     if (message.isEmpty) {
       _shown = null;
@@ -360,6 +433,7 @@ class _PlatformNoticeState extends State<_PlatformNotice>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted ||
           widget.session.busy ||
+          widget.session.stage == PlatformStage.unavailable ||
           widget.session.message != message ||
           _shown == message) return;
       final context = Get.overlayContext;
@@ -505,6 +579,7 @@ class _StoreGateState extends State<_StoreGate> {
 
   Widget _storeCard(StoreChoice store) {
     final session = widget.session;
+    final activity = BusinessActivity.parse(store.data['workspace']);
     return PlatformStoreCard(
       storeId: store.id,
       name: store.name,
@@ -519,6 +594,7 @@ class _StoreGateState extends State<_StoreGate> {
               runSpacing: 4,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
+                if (activity != null) Text(activity.label),
                 Text(store.roleLabel),
                 PlatformStoreStatusBadge(
                     status: store.status, available: store.available)
@@ -623,8 +699,8 @@ class _StoreGateState extends State<_StoreGate> {
   Future<void> _addStore(List<Map<String, dynamic>> choices) async {
     final org = await _selectOrganization(choices);
     if (org == null || !mounted) return;
-    final created = await showCreateOrganizationStore(
-        context, widget.session, org['id'].toString());
+    final created =
+        await showCreateOrganizationStore(context, widget.session, org);
     if (created && mounted) await _refresh();
   }
 
@@ -779,12 +855,15 @@ class _StoreGateState extends State<_StoreGate> {
                             ],
                           ],
                           if (s.stage == PlatformStage.unavailable) ...[
-                            const Text('المحل أو الجلسة غير متاحين حاليًا.'),
-                            if (s.selected != null &&
-                                s.selected!.role != 'support')
+                            Text(s.message.isEmpty
+                                ? 'المحل أو الجلسة غير متاحين حاليًا.'
+                                : s.message),
+                            if (s.selected?.role != 'support')
                               TextButton(
                                   onPressed: s.busy ? null : s.renew,
-                                  child: const Text('تجديد جلسة المحل')),
+                                  child: Text(s.selected == null
+                                      ? 'حاول مرة أخرى'
+                                      : 'تجديد جلسة المحل')),
                             TextButton(
                                 onPressed: s.busy ? null : s.chooseAnother,
                                 child: const Text('العودة إلى المحلات')),

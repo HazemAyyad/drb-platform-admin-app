@@ -37,7 +37,7 @@
     <uses-permission android:name="android.permission.READ_CONTACTS"/>
 
     <application
-        android:label="@string/app_name"
+        android:label="${retailAppLabel}"
         android:name="com.application.doctorbike.DoctorBikeApplication"
         android:icon="@mipmap/drb_launcher"
         android:roundIcon="@mipmap/drb_launcher"
@@ -104,7 +104,7 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="drbikeplatform" android:host="store-invitation" />
+                <data android:scheme="${retailInvitationScheme}" android:host="store-invitation" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

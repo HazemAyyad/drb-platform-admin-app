@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:pin_code_fields/pin_code_fields.dart';
 
 import 'platform_session.dart';
+import 'business_activity.dart';
 
 class OrganizationRegistrationScreen extends StatefulWidget {
   const OrganizationRegistrationScreen({super.key, required this.session});
@@ -31,6 +32,8 @@ class _OrganizationRegistrationScreenState
   bool _busy = false;
   Timer? _timer;
   int _secondsLeft = 0;
+  BusinessActivity _activity = BusinessActivity.supermarket;
+  bool _showActivities = true;
 
   @override
   void dispose() {
@@ -114,6 +117,7 @@ class _OrganizationRegistrationScreenState
           'email': _email.text.trim(),
           'password': _password.text,
           'password_confirmation': _confirmation.text,
+          'preferred_business_type': _activity.name,
         });
         if (mounted) {
           _password.clear();
@@ -235,15 +239,25 @@ class _OrganizationRegistrationScreenState
   @override
   Widget build(BuildContext context) {
     final verifying = _registrationId != null;
-    return Scaffold(
-      appBar: AppBar(
-          title: Text(verifying ? 'تأكيد البريد الإلكتروني' : 'تسجيل مؤسسة')),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 460),
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(20),
-            child: Form(
+    return ActivityJourney(
+      step: verifying
+          ? 2
+          : _showActivities
+              ? 0
+              : 1,
+      title: verifying
+          ? 'التحقق من البريد'
+          : _showActivities
+              ? 'شو نوع نشاط أول محل؟'
+              : 'بيانات المؤسسة',
+      description: verifying
+          ? 'أكد حسابك لمتابعة تسجيل المؤسسة.'
+          : _showActivities
+              ? 'اختيارك بيساعدنا نجهّز الأقسام المناسبة لمحلك.'
+              : _activity.label,
+      child: _showActivities
+          ? _activityPicker()
+          : Form(
               key: _form,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -251,6 +265,16 @@ class _OrganizationRegistrationScreenState
                   if (verifying)
                     _verificationCode(context)
                   else ...[
+                    TextButton.icon(
+                      onPressed: _busy
+                          ? null
+                          : () => setState(() {
+                                _error = null;
+                                _showActivities = true;
+                              }),
+                      icon: const Icon(Icons.edit_outlined),
+                      label: const Text('تعديل النشاط'),
+                    ),
                     _text(_organization, 'اسم المؤسسة'),
                     _text(_owner, 'اسم صاحب المؤسسة'),
                     _text(_email, 'البريد الإلكتروني',
@@ -269,7 +293,12 @@ class _OrganizationRegistrationScreenState
                             ? null
                             : 'الكلمتان غير متطابقتين.'),
                   ],
-                  if (_error != null) Text(_error!),
+                  if (_error case final message?)
+                    Semantics(
+                        liveRegion: true,
+                        child: Text(message,
+                            style: TextStyle(
+                                color: Theme.of(context).colorScheme.error))),
                   if (_busy) const LinearProgressIndicator(),
                   const SizedBox(height: 16),
                   FilledButton(
@@ -308,9 +337,70 @@ class _OrganizationRegistrationScreenState
                 ],
               ),
             ),
-          ),
-        ),
-      ),
     );
   }
+
+  Widget _activityPicker() => LayoutBuilder(builder: (context, bounds) {
+        final colors = Theme.of(context).colorScheme;
+        final width = bounds.maxWidth >= 300
+            ? (bounds.maxWidth - 10) / 2
+            : bounds.maxWidth;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Wrap(spacing: 10, runSpacing: 10, children: [
+              for (final activity in BusinessActivity.values)
+                SizedBox(
+                  width: width,
+                  child: Semantics(
+                    selected: activity == _activity,
+                    child: OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        alignment: AlignmentDirectional.centerStart,
+                        foregroundColor: colors.onSurface,
+                        backgroundColor: activity == _activity
+                            ? colors.primaryContainer
+                            : colors.surface,
+                        padding: const EdgeInsets.all(12),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14)),
+                        side: BorderSide(
+                            color: activity == _activity
+                                ? colors.primary
+                                : colors.outlineVariant),
+                      ),
+                      onPressed: () => setState(() => _activity = activity),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 105),
+                        child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(children: [
+                                Icon(activity.icon, color: colors.primary),
+                                const Spacer(),
+                                if (activity == _activity)
+                                  Icon(Icons.check_circle,
+                                      color: colors.primary),
+                              ]),
+                              const SizedBox(height: 8),
+                              Text(activity.label,
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.bold)),
+                              const SizedBox(height: 4),
+                              Text(activity.description,
+                                  style: Theme.of(context).textTheme.bodySmall),
+                            ]),
+                      ),
+                    ),
+                  ),
+                ),
+            ]),
+            const SizedBox(height: 18),
+            FilledButton(
+              onPressed: () => setState(() => _showActivities = false),
+              child: const Text('متابعة لتسجيل المؤسسة'),
+            ),
+          ],
+        );
+      });
 }

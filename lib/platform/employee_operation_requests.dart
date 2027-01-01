@@ -17,6 +17,8 @@ import 'general_data_operation_routes.dart';
 import 'smart_home_operation_routes.dart';
 import 'social_operation_routes.dart';
 import 'notification_operation_routes.dart';
+import 'supermarket_routes.dart';
+import 'restaurant_routes.dart';
 
 /// Pending keys live inside the lease, survive a controller rebuild, and are
 /// discarded on logout. A successful response ends the logical operation.
@@ -87,6 +89,8 @@ class EmployeeOperationRequests {
   };
   final Map<String, String> _pending = {};
   static bool allows(String method, String path) =>
+      SupermarketRoutes.allows(method, path) ||
+      RestaurantRoutes.allows(method, path) ||
       _onlineStoreListingWrites.hasMatch('$method $path') ||
       SocialOperationRoutes.allows(method, path) ||
       NotificationOperationRoutes.allows(method, path) ||

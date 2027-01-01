@@ -595,6 +595,22 @@ void main() {
     expect(f.session.ready, isFalse);
     expect(f.session.stage, PlatformStage.unavailable);
     expect(f.storage.value, isNotNull);
+    f.offline = false;
+    await f.session.renew();
+    expect(f.session.ready, isTrue);
+  });
+
+  test('retry restores a shop after an offline cold start', () async {
+    f.oneStore = true;
+    await f.storage.write('rps_fixture.secret');
+    f.offline = true;
+    await f.session.restore();
+    expect(f.session.stage, PlatformStage.unavailable);
+    expect(f.session.selected, isNull);
+
+    f.offline = false;
+    await f.session.renew();
+    expect(f.session.ready, isTrue);
   });
 
   test('late renewal after logout never restores the previous account',

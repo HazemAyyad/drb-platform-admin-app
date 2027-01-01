@@ -86,3 +86,6 @@ build/
 # Private Tuya SDK security package and local credentials.
 ios/ios_core_sdk/
 ios/Flutter/TuyaSecrets.xcconfig
+
+# Local design verification and device build backups
+.phase9/

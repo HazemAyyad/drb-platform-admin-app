@@ -209,6 +209,28 @@ class PlatformSession extends ChangeNotifier {
     return Map<String, dynamic>.from(response.data);
   }
 
+  Future<Map<String, dynamic>> activityProfile(
+      {String? photo, bool save = false}) async {
+    if (!ready || isSupport || PlatformRuntime.lease?.employeeView != null) {
+      throw StateError('تعديل الملف متاح للحساب الشخصي فقط.');
+    }
+    final lease = PlatformRuntime.lease;
+    final actor = account?['id'];
+    final result = await _central(save ? 'PATCH' : 'GET', 'me/profile',
+        data: save ? {'photo_base64': photo} : null);
+    if (!identical(lease, PlatformRuntime.lease) ||
+        account?['id'] != actor ||
+        !ready) {
+      throw StateError('تغيّرت الجلسة. افتح الملف الشخصي من جديد.');
+    }
+    account = {
+      ...?account,
+      ...Map<String, dynamic>.from(result['user'] as Map)
+    };
+    notifyListeners();
+    return account!;
+  }
+
   Future<void> restore() => _action(() async {
         branding = brandingCache?.last;
         _centralToken = await storage.read();
@@ -456,6 +478,8 @@ class PlatformSession extends ChangeNotifier {
     final bootstrap = data.containsKey('branding')
         ? data
         : await _central('GET', 'stores/${store.id}/bootstrap');
+    selected =
+        StoreChoice({...store.data, 'workspace': bootstrap['workspace']});
     final visual = bootstrap['branding'];
     branding = StoreBranding.parse(
         visual is Map && visual['reuse_logo'] == true && encoded != null
@@ -480,7 +504,13 @@ class PlatformSession extends ChangeNotifier {
       });
 
   Future<void> renew() async {
-    if (selected != null && selected!.role != 'support') await enter(selected!);
+    final store = selected;
+    if (store?.role == 'support') return;
+    if (store != null) {
+      await enter(store);
+    } else if (stage == PlatformStage.unavailable) {
+      await _action(() => _loadStores(autoSelect: true, restoreLast: true));
+    }
   }
 
   Future<void> startSupport(String storeId, String reason) => _action(() async {
@@ -602,6 +632,19 @@ class PlatformSession extends ChangeNotifier {
     await prepareLocalSession?.call();
     if (!PlatformRuntime.valid(lease)) return;
     stage = PlatformStage.active;
+    if (support == null &&
+        employeeView == null &&
+        ['restaurant', 'supermarket'].contains(selected?.data['workspace'])) {
+      try {
+        final profile = await _central('GET', 'me/profile');
+        if (PlatformRuntime.valid(lease)) {
+          account = {
+            ...?account,
+            ...Map<String, dynamic>.from(profile['user'] as Map)
+          };
+        }
+      } catch (_) {/* A missing photo never blocks entering a store. */}
+    }
     _scheduleExpiry(lease);
     if (lease.support == null &&
         employeeView == null &&

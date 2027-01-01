@@ -52,11 +52,14 @@ class RegistrationFixtureSession extends PlatformSession {
         );
 
   String? resentRegistration;
+  String? preferredActivity;
 
   @override
   Future<String> startOrganizationRegistration(
-          Map<String, String> details) async =>
-      'registration-test';
+          Map<String, String> details) async {
+    preferredActivity = details['preferred_business_type'];
+    return 'registration-test';
+  }
 
   @override
   Future<int> resendOrganizationRegistration(String id) async {
@@ -527,14 +530,21 @@ void main() {
     final session = RegistrationFixtureSession();
     await tester.pumpWidget(
         MaterialApp(home: OrganizationRegistrationScreen(session: session)));
+    expect(find.text('شو نوع نشاط أول محل؟'), findsOneWidget);
+    await tester.tap(find.text('مطعم أو كافيه'));
+    await tester.ensureVisible(find.text('متابعة لتسجيل المؤسسة'));
+    await tester.tap(find.text('متابعة لتسجيل المؤسسة'));
+    await tester.pumpAndSettle();
     final fields = find.byType(TextFormField);
     await tester.enterText(fields.at(0), 'Doctor Bike');
     await tester.enterText(fields.at(1), 'Owner');
     await tester.enterText(fields.at(2), 'owner@example.test');
     await tester.enterText(fields.at(3), 'long-test-password');
     await tester.enterText(fields.at(4), 'long-test-password');
+    await tester.ensureVisible(find.text('إرسال رمز التأكيد'));
     await tester.tap(find.text('إرسال رمز التأكيد'));
     await tester.pump();
+    expect(session.preferredActivity, 'restaurant');
     expect(
         tester.widget<PinCodeTextField>(find.byType(PinCodeTextField)).length,
         6);
@@ -543,6 +553,7 @@ void main() {
     await tester.pump(const Duration(seconds: 59));
     expect(find.text('00:01'), findsOneWidget);
     await tester.pump(const Duration(seconds: 1));
+    await tester.ensureVisible(resend);
     await tester.tap(resend);
     await tester.pump();
     expect(session.resentRegistration, 'registration-test');
